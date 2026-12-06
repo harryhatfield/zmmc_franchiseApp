@@ -11,11 +11,11 @@ export const metadata: Metadata = { title: "Add a farm" };
 
 export default async function NewFarmPage() {
   const user = await requireZmmcUser();
-  if (!canManageAllUsers(user)) redirect("/admin");
+  if (!canManageAllUsers(user)) redirect("/admin/farms");
   return (
     <div className="space-y-6">
       <p className="text-sm">
-        <Link href="/admin" className={linkClass}>
+        <Link href="/admin/farms" className={linkClass}>
           Farms
         </Link>
       </p>

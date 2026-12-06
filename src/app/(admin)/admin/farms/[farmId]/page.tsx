@@ -42,7 +42,7 @@ export default async function AdminFarmPage({
     <div className="space-y-8">
       <div>
         <p className="text-sm">
-          <Link href="/admin" className={linkClass}>
+          <Link href="/admin/farms" className={linkClass}>
             Farms
           </Link>
         </p>

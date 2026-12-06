@@ -117,4 +117,10 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
   - **Birds on order, coming weeks** (Customer orders page, and the next two weeks on the Slaughter page): packed and loose per week, from orders already on packaging days plus plans still to come. Only the season's slaughter weeks are shown: from the saved season plan, plus any batch, slaughter day or packaging day already set up. With no saved plan, it asks for one.
   - Changing a plan affects weeks not yet made. To skip one week, cancel that week's order; that week stays cancelled. **Stop** ends a plan (it can be started again).
   - Staff can set orders (no prices). The customer page shows each customer's set orders.
+- [x] **Admin dashboard** (Vitest: 193 tests in total; browser walkthrough: 11 of 11 checks). No migration.
+  - Admin now opens on **Network** (`/admin`); the farm list has moved to Admin > Farms (`/admin/farms`). ZMMC admin and ops only.
+  - Figures: farms, chicks delivered and alive now, season mortality against the alert level, open tickets.
+  - **Planned slaughters**, the next 8 slaughter weeks across all farms (each farm's current season). For each farm: slaughter day, birds expected, birds ordered (packed, loose, customers) and **birds still to sell**, red with "over" when more is ordered than expected. Expected birds come from batches on pasture (chicks placed less deaths) where there are any, then broods not yet split (alive, split across the grow-out weeks), then the season plan. Week totals show birds to sell and birds over separately, so one farm's over-order does not hide another farm's unsold birds.
+  - **Mortality by farm**, season to date: chicks, deaths, mortality (red at the alert level), deaths in the last 7 days, birds alive, broods brooding and batches on pasture.
+  - Every farm read for the dashboard is written to `audit_log`.
 - [ ] Library: **deferred** (Harry, 06/12/2026). Not part of the January 2027 launch; to be built for the pre-2028 roll out. The `library_documents` table stays in the schema, unused.

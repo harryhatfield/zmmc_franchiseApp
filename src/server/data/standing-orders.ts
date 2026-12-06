@@ -59,7 +59,7 @@ export type SeasonWeeks = {
  * planned. Weeks come from the saved season plan, plus any batch's target slaughter week and any
  * slaughter or packaging day actually set up (so a week added outside the plan still shows).
  */
-async function seasonWeeksFor(db: Db, farmId: string): Promise<SeasonWeeks> {
+export async function seasonWeeksFor(db: Db, farmId: string): Promise<SeasonWeeks> {
   const rows = await db.select().from(seasons).where(eq(seasons.farmId, farmId));
   const thisMonday = mondayOf(todayInLondon());
   const season =

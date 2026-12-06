@@ -2,7 +2,8 @@ import { AppShell } from "@/components/AppShell";
 import { requireZmmcUser } from "@/server/session";
 
 const NAV = [
-  { href: "/admin", label: "Farms" },
+  { href: "/admin", label: "Dashboard" },
+  { href: "/admin/farms", label: "Farms" },
   { href: "/admin/tickets", label: "Tickets" },
 ];
 
