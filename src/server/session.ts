@@ -44,10 +44,24 @@ export type FarmPortalUser = SessionUser & {
  */
 export async function requireFarmUser(): Promise<FarmPortalUser> {
   const user = await requireUser();
+  const portal = await farmPortalFor(user);
+  if (portal) return portal;
+  redirect(homeFor(user));
+}
+
+async function farmPortalFor(user: SessionUser): Promise<FarmPortalUser | null> {
   if (canAccessFarmDashboard(user)) return { ...(user as SessionUser & { farmId: string }), viewingAsZmmc: false };
   if (canAccessAdminPanel(user)) {
     const farmId = (await cookies()).get(FARM_VIEW_COOKIE)?.value;
     if (farmId && UUID.test(farmId)) return { ...user, farmId, viewingAsZmmc: true };
   }
-  redirect(homeFor(user));
+  return null;
+}
+
+/** For API routes: the farm portal user, or null (no redirect). */
+export async function getFarmPortalUser(): Promise<FarmPortalUser | null> {
+  const session = await auth();
+  if (!session?.user?.id) return null;
+  const { id, email, name, role, farmId } = session.user;
+  return farmPortalFor({ userId: id, email, name: name ?? null, role, farmId });
 }
