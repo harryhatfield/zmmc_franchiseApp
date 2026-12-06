@@ -6,7 +6,7 @@ import { getDb } from "@/db/client";
 import { todayInLondon, weekdayName } from "@/lib/dates";
 import { slaughterDate } from "@/lib/flock";
 import { formatCount, formatDateWithDay } from "@/lib/format";
-import { getCurrentSeason, getFarm, listBroods } from "@/server/data";
+import { getCurrentSeason, getFarm, listBroods, getMortalityAlertBps } from "@/server/data";
 import { canManageSeasons } from "@/server/permissions";
 import { requireFarmUser } from "@/server/session";
 
@@ -15,6 +15,7 @@ export const metadata: Metadata = { title: "Dashboard" };
 export default async function DashboardPage() {
   const user = await requireFarmUser();
   const db = getDb();
+  const alertBps = await getMortalityAlertBps(db);
   const [farm, season] = await Promise.all([getFarm(db, user, user.farmId), getCurrentSeason(db, user)]);
   const today = todayInLondon();
 
@@ -92,7 +93,7 @@ export default async function DashboardPage() {
         ) : (
           <ul className="mt-3 space-y-3">
             {[...broods].reverse().map((b) => (
-              <BroodCard key={b.id} brood={b} today={today} />
+              <BroodCard key={b.id} brood={b} today={today} alertBps={alertBps} />
             ))}
           </ul>
         )}

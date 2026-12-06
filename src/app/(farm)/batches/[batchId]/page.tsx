@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { MortalityEntries, MortalityForm, MortalitySummary } from "@/components/flock/Mortality";
 import { ActionForm, SelectField, TextAreaField } from "@/components/forms";
 import { cardClass, linkClass } from "@/components/ui";
 import { getDb } from "@/db/client";
 import { BATCH_STAGE_LABELS, BREED_LABELS, GROW_OUT_WEEK_OPTIONS, slaughterDate, targetSlaughterWeekFor } from "@/lib/flock";
-import { formatCount, formatDate, formatDateWithDay, formatPercent } from "@/lib/format";
-import { getBatch } from "@/server/data";
+import { todayInLondon } from "@/lib/dates";
+import { formatCount, formatDate, formatDateWithDay } from "@/lib/format";
+import { batchMortality } from "@/lib/mortality";
+import { getBatch, getBrood, getMortalityAlertBps, listCurrentMortality } from "@/server/data";
 import { orNotFound, routeId } from "@/server/pages";
 import { canEnterSeasonRecords } from "@/server/permissions";
 import { requireFarmUser } from "@/server/session";
@@ -18,8 +21,18 @@ const STAGES = (["pasture", "processed", "closed"] as const).map((value) => ({ v
 export default async function BatchPage({ params }: { params: Promise<{ batchId: string }> }) {
   const user = await requireFarmUser();
   const batchId = routeId((await params).batchId);
-  const { batch, brood, season, slaughterWeekday, deaths } = await orNotFound(getBatch(getDb(), user, batchId));
+  const db = getDb();
+  const { batch, brood, season, slaughterWeekday } = await orNotFound(getBatch(db, user, batchId));
   const canEdit = canEnterSeasonRecords(user, season);
+  const today = todayInLondon();
+  const [{ brood: summary }, alertBps, entries] = await Promise.all([
+    getBrood(db, user, brood.id),
+    getMortalityAlertBps(db),
+    listCurrentMortality(db, { farmId: batch.farmId, broodId: brood.id, batchId: batch.id }),
+  ]);
+  const siblings = [...summary.batches].sort((a, b) => a.code.localeCompare(b.code));
+  const m = batchMortality(summary.broodingDeaths, siblings)[siblings.findIndex((b) => b.id === batch.id)];
+  const splitOn = brood.splitDate ?? today;
   const slaughterOn = batch.targetSlaughterWeek ? slaughterDate(batch.targetSlaughterWeek, slaughterWeekday) : null;
 
   return (
@@ -36,7 +49,6 @@ export default async function BatchPage({ params }: { params: Promise<{ batchId:
 
       <dl className={`${cardClass} grid grid-cols-2 gap-3 text-sm sm:grid-cols-3`}>
         <Item label="Birds at split" value={formatCount(batch.chicksPlaced)} />
-        <Item label="Deaths since split" value={`${formatCount(deaths)} (${formatPercent(deaths, batch.chicksPlaced)})`} />
         <Item label="Breed" value={BREED_LABELS[batch.breed]} />
         <Item label="Chicks arrived" value={batch.arrivalDate ? formatDate(batch.arrivalDate) : "Not recorded"} />
         <Item label="Out to pasture" value={brood.splitDate ? formatDate(brood.splitDate) : "Not recorded"} />
@@ -45,6 +57,30 @@ export default async function BatchPage({ params }: { params: Promise<{ batchId:
           value={slaughterOn ? `${formatDateWithDay(slaughterOn)} (${batch.growOutWeeks} weeks)` : "Not set"}
         />
       </dl>
+
+      <MortalitySummary
+        deaths={m.deaths}
+        of={m.startingBirds}
+        alertBps={alertBps}
+        rows={[
+          { label: "Share of brooding deaths", value: formatCount(m.broodingShare) },
+          { label: "Deaths since split", value: formatCount(m.ownDeaths) },
+          { label: "Alive now", value: formatCount(m.alive) },
+        ]}
+      />
+
+      {canEdit && batch.stage === "pasture" && today >= splitOn ? (
+        <MortalityForm
+          broodId={brood.id}
+          batchId={batch.id}
+          today={today}
+          minDate={splitOn}
+          maxDate={today}
+          heading="Record deaths"
+        />
+      ) : null}
+
+      <MortalityEntries entries={entries} canCorrect={canEdit} minDate={splitOn} maxDate={today} />
 
       {canEdit ? (
         <section aria-labelledby="edit" className={cardClass}>
