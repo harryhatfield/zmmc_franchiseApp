@@ -15,7 +15,8 @@
     "db:migrate": "tsx src/db/migrate.ts",
     "db:studio": "drizzle-kit studio",
     "db:seed": "tsx src/db/seed.ts",
-    "email:dev": "email dev --dir src/emails --port 3001"
+    "email:dev": "email dev --dir src/emails --port 3001",
+    "email:test": "tsx --require ./scripts/allow-server-only.cjs scripts/send-test-email.tsx"
   },
   "dependencies": {
     "@auth/drizzle-adapter": "^1.11.3",

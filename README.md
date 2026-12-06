@@ -61,6 +61,7 @@ Open http://localhost:3000, enter your email, and use the link printed in the te
 | `npm run db:studio` | Drizzle Studio |
 | `npm run db:seed` | Create the trial farms and seed users (safe to re-run) |
 | `npm run email:dev` | Preview email templates on http://localhost:3001 |
+| `npm run email:test -- you@example.com` | Send a test email through the app's Resend wrapper |
 
 ## Layout
 

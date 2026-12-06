@@ -1,5 +1,5 @@
 import { Heading, Section, Text } from "@react-email/components";
-import { EmailLayout, PrimaryButton, colours } from "./_layout";
+import { EmailLayout, PrimaryButton, bodyText, colours } from "./_layout";
 
 export type TicketCreatedProps = {
   farmName: string;
@@ -28,7 +28,7 @@ export default function TicketCreated({ farmName, title, category, urgency, desc
       <Text style={{ margin: "0 0 4px" }}>
         <strong>{title}</strong>
       </Text>
-      <Text style={{ whiteSpace: "pre-wrap" }}>{description}</Text>
+      <Text style={{ ...bodyText, whiteSpace: "pre-wrap" }}>{description}</Text>
       <Section style={{ margin: "24px 0 0" }}>
         <PrimaryButton href={url}>Open ticket</PrimaryButton>
       </Section>

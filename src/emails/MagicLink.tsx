@@ -1,5 +1,5 @@
 import { Heading, Link, Section, Text } from "@react-email/components";
-import { EmailLayout, PrimaryButton, colours } from "./_layout";
+import { EmailLayout, PrimaryButton, bodyText, colours } from "./_layout";
 
 export type MagicLinkProps = { url: string; host: string };
 
@@ -9,7 +9,7 @@ export default function MagicLink({ url, host }: MagicLinkProps) {
       <Heading as="h1" style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: 26, color: colours.teal, margin: "0 0 16px" }}>
         Sign in to ZMMC
       </Heading>
-      <Text>Use the button below to sign in to {host}. The link works once and expires in 24 hours.</Text>
+      <Text style={bodyText}>Use the button below to sign in to {host}. The link works once and expires in 24 hours.</Text>
       <Section style={{ margin: "24px 0" }}>
         <PrimaryButton href={url}>Sign in</PrimaryButton>
       </Section>

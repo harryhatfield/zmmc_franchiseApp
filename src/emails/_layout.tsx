@@ -28,6 +28,9 @@ export function EmailLayout({ preview, children }: { preview: string; children: 
   );
 }
 
+/** Body text at 16px. React Email's <Text> defaults to 14px, which is small on a phone. */
+export const bodyText = { fontSize: 16, lineHeight: "24px" } as const;
+
 export function PrimaryButton({ href, children }: { href: string; children: ReactNode }) {
   return (
     <a

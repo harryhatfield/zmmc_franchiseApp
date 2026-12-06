@@ -7,7 +7,7 @@
 - [x] 3. Neon and Drizzle: Neon project `small-rain-76465433` (branch `production`), migration applied (13 tables), seed run (both trial farms, network settings). ZMMC users created: Harry and Maciej (`zmmc_admin`), Jack (`zmmc_ops`, operations manager)
 - [x] 4. Health route `/api/health`: `{"ok":true,"db":"ok","storage":"ok"}` against Neon
 - [x] Neon object storage: private bucket `uploads` on branch `production`, credentials from `neon deploy`. Tested: upload, download, presigned link (200), anonymous read refused (403)
-- [~] 5. Resend and React Email: send wrapper, `MagicLink`, `TicketCreated`, `TicketReply`. **Waiting for Harry to verify `zmmc.co.uk` in Resend**, then a real test email
+- [x] 5. Resend and React Email: send wrapper, `MagicLink`, `TicketCreated`, `TicketReply`, `TestEmail`. `zmmc.co.uk` verified in Resend (eu-west-1). Real test email sent to Harry through the app wrapper: Resend status `delivered`. `npm run email:test -- <address>` repeats it
 - [x] 6. Auth: magic link, invite only (unknown emails see the same screen, no email sent), role and `farmId` in the session, route protection by group. Needs a real database and Resend key for an end to end check
 - [x] 7. Data access layer with farm scoping and audit logging. Vitest proves a farm user cannot read another farm's data (runs against an in-memory Postgres with the real migration)
 - [x] 8. App shell: branded header, mobile bottom navigation, sign out, dashboard and admin pages showing user, role and farm
@@ -21,7 +21,7 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
 - **Reset the `neondb_owner` password** in Neon: the connection string was shared in chat. Update `.env.local` and Hostinger afterwards.
 
 1. **Neon branches**: the project has a `production` branch (the brief planned `main`). Create `staging` and `dev` branches and give each environment its own connection strings. See `docs/deploy.md` step 1.
-2. **Resend**: verify `zmmc.co.uk` and create an API key. See `docs/deploy.md` step 2.
+2. **Resend key in Hostinger**: add the sending key as `RESEND_API_KEY` in both Hostinger web apps (the cloud session's copy is held by its network proxy, not in any file).
 3. **Hostinger and Cloudflare**: both web apps, domains, environment variables. See `docs/deploy.md` steps 3 to 5.
 4. **Farm user emails**: one email per trial farm (Berkshire Broilers, Hampton Estate) for the farm owner accounts (`SEED_FARM_USERS`).
 

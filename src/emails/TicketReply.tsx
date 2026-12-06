@@ -1,5 +1,5 @@
 import { Heading, Section, Text } from "@react-email/components";
-import { EmailLayout, PrimaryButton, colours } from "./_layout";
+import { EmailLayout, PrimaryButton, bodyText, colours } from "./_layout";
 
 export type TicketReplyProps = { title: string; authorName: string; body: string; url: string };
 
@@ -13,7 +13,7 @@ export default function TicketReply({ title, authorName, body, url }: TicketRepl
         <strong>{title}</strong>
       </Text>
       <Text style={{ margin: "0 0 16px", color: colours.muted }}>{authorName} wrote:</Text>
-      <Text style={{ whiteSpace: "pre-wrap", borderLeft: `3px solid ${colours.gold}`, paddingLeft: 12 }}>{body}</Text>
+      <Text style={{ ...bodyText, whiteSpace: "pre-wrap", borderLeft: `3px solid ${colours.gold}`, paddingLeft: 12 }}>{body}</Text>
       <Section style={{ margin: "24px 0 0" }}>
         <PrimaryButton href={url}>View ticket</PrimaryButton>
       </Section>
