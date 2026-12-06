@@ -53,7 +53,7 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
 
 ## Phase 1a features
 
-- [x] **Seasons and batches** (Vitest: 101 tests in total; browser walkthrough on the Neon `dev` branch: 16 of 16 checks)
+- [x] **Seasons and batches** (Vitest: 100 tests in total; browser walkthrough on the Neon `dev` branch: 16 of 16 checks)
   - Season: one per year per farm, one current at a time. The owner (or ZMMC) creates, makes current and closes. Closed is read-only for good.
   - Brood: one chick delivery. 2027 defaults: 660 chicks (two batches of 300 plus 10%), every two weeks, 14 days brooding. Codes `2027-01`, `2027-02` ...
   - Split: after brooding, the brood becomes lettered batches (`2027-01A`, `2027-01B`). The form offers an even share of the birds still alive, and refuses more than that. Done once.
