@@ -33,6 +33,13 @@ export const seasons = pgTable(
     startDate: date("start_date"),
     endDate: date("end_date"),
     status: seasonStatusEnum("status").notNull().default("planning"),
+    // Season plan (empty until saved; the planner shows defaults). See src/lib/planner.ts.
+    planTargetBirds: integer("plan_target_birds"),
+    planMortalityBps: integer("plan_mortality_bps"),
+    planChicksPerDelivery: integer("plan_chicks_per_delivery"),
+    planFirstDelivery: date("plan_first_delivery"),
+    planGrowOutWeeks: integer("plan_grow_out_weeks").array(),
+    planFinishBy: date("plan_finish_by"),
     createdAt: createdAt(),
     createdBy: createdBy(),
   },
@@ -42,6 +49,9 @@ export const seasons = pgTable(
     // One current season per farm.
     uniqueIndex("seasons_one_active_per_farm_uq").on(t.farmId).where(sql`${t.status} = 'active'`),
     check("seasons_dates_ordered", sql`${t.endDate} is null or ${t.startDate} is null or ${t.endDate} >= ${t.startDate}`),
+    check("seasons_plan_target_range", sql`${t.planTargetBirds} is null or ${t.planTargetBirds} between 1 and 200000`),
+    check("seasons_plan_mortality_range", sql`${t.planMortalityBps} is null or ${t.planMortalityBps} between 0 and 5000`),
+    check("seasons_plan_chicks_range", sql`${t.planChicksPerDelivery} is null or ${t.planChicksPerDelivery} between 1 and 20000`),
   ],
 );
 

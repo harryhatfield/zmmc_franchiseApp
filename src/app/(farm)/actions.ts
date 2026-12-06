@@ -9,6 +9,7 @@ import { isGrowOutWeeks } from "@/lib/flock";
 import { type ActionState, actionError, formObject, zodError } from "@/server/actions";
 import {
   correctMortality,
+  updateSeasonPlan,
   createBrood,
   recordMortality,
   createSeason,
@@ -240,4 +241,42 @@ export async function correctMortalityAction(_prev: ActionState, formData: FormD
   }
   revalidatePath("/", "layout");
   return { ok: "Correction saved. The original entry is kept in the record." };
+}
+
+// Season plan
+
+const planSchema = z.object({
+  seasonId: z.uuid(),
+  targetBirds: wholeNumber("Birds aimed for", 1, 200_000),
+  mortalityPercent: z.coerce
+    .number({ error: "Enter the mortality aim as a percentage." })
+    .min(0, "Mortality aim must be from 0% to 50%.")
+    .max(50, "Mortality aim must be from 0% to 50%."),
+  chicksPerDelivery: wholeNumber("Chicks per delivery", 1, 20_000),
+  firstDelivery: isoDate("Enter the date of the first delivery."),
+  firstWeeks: z.coerce.number().refine(isGrowOutWeeks, "Choose a slaughter age."),
+  secondWeeks: z.coerce.number().refine(isGrowOutWeeks, "Choose a slaughter age."),
+  finishBy: z.union([z.literal(""), isoDate("Enter a valid finish date, or leave it empty.")]).optional(),
+});
+
+export async function updateSeasonPlanAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireFarmUser();
+  const parsed = planSchema.safeParse(formObject(formData));
+  if (!parsed.success) return zodError(parsed.error);
+  const d = parsed.data;
+  try {
+    await updateSeasonPlan(getDb(), user, {
+      seasonId: d.seasonId,
+      targetBirds: d.targetBirds,
+      mortalityBps: Math.round(d.mortalityPercent * 100),
+      chicksPerDelivery: d.chicksPerDelivery,
+      firstDelivery: d.firstDelivery,
+      growOutWeeks: [d.firstWeeks, d.secondWeeks],
+      finishBy: d.finishBy ? d.finishBy : null,
+    });
+  } catch (error) {
+    return actionError(error);
+  }
+  revalidatePath("/", "layout");
+  return { ok: "Plan saved." };
 }

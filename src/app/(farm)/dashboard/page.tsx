@@ -53,6 +53,13 @@ export default async function DashboardPage() {
           Season <Link href={`/seasons/${season.id}`} className={linkClass}>{season.name}</Link>. Slaughter day:{" "}
           {weekdayName(farm.slaughterWeekday)}.
         </p>
+        <p className="mt-1">
+          <Link href={`/seasons/${season.id}/plan`} className={linkClass}>
+            {season.planTargetBirds
+              ? `Season plan: aiming for ${formatCount(season.planTargetBirds)} birds`
+              : "Plan the season"}
+          </Link>
+        </p>
       </div>
 
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">

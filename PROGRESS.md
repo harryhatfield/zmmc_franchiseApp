@@ -32,6 +32,8 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
 
 ## Decided
 
+- **Branding**: the brand README (1 September 2026) is the reference: deep teal #0F1818, gold #C9A961, cream #F5ECD5, Cormorant Garamond and Inter. The app already uses these. The roundel logo files are still to be added (registered ® versions for anything published).
+
 - **Neon region**: Frankfurt (`aws-eu-central-1`). London has no object storage.
 
 - **Fees**: 6% Management Service Fee (MSF) and 1% Marketing Levy. Both trial farms are on the `msf` model. Rates are stored per farm in basis points (`msf_rate_bps` 600, `marketing_levy_bps` 100), defaulting to these, editable by `zmmc_admin` only.
@@ -70,6 +72,14 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
   - Brooding deaths are shared evenly across the brood's batches (an odd one goes to the first batch). A batch's mortality is its share plus its own deaths, against its birds at the split plus that share.
   - Warning on the brood, batch and dashboard cards at the network alert level (7%).
   - Corrections: a new version with a reason. The original stays in the record, marked as replaced. Allowed while the season is open, also after a split for brooding entries.
+- [x] **Season planner** (`/seasons/<id>/plan`; Vitest: 133 tests in total; browser walkthrough: 37 of 37 checks)
+  - Set the birds aimed for at slaughter (default 10,000), mortality aim (7%), chicks per delivery (660), first delivery date, slaughter ages (9 and 10 weeks) and, optionally, the week slaughter must finish by.
+  - Works out, as you type: deliveries needed, slaughter weeks (one batch a week), birds per week, expected birds, chicks to order, first and last slaughter week, last delivery, and the full delivery and slaughter schedule.
+  - With a finish week: whether it fits and, if not, the chicks per delivery or the mortality needed to reach the target in time.
+  - Comparison at 3, 5, 7, 10 and 15% mortality.
+  - So far: deliveries recorded, chicks delivered, actual mortality against the aim, and birds the season is on course for.
+  - The owner or ZMMC saves the plan; staff can try numbers. Migration `0003_season_plan` (applied to Neon `dev` and `staging`).
+  - Example (2027, first delivery 25/01): at 7%, 17 deliveries, last slaughter w/c 15/11. Finishing by early November allows 16, which needs 673 chicks per delivery or mortality of 5.3% or less.
 - [ ] Support tickets
 - [ ] Admin farm directory
 - [ ] Library

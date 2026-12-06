@@ -3,6 +3,7 @@ import type { Db } from "@/db/connect";
 import { seasons } from "@/db/schema";
 import { type Actor, canEnterSeasonRecords, canManageSeasons, canViewSeason } from "../permissions";
 import { ForbiddenError, NotFoundError, ValidationError, isUniqueViolation } from "./errors";
+import { PLAN_DEFAULTS, type PlanInput, defaultFirstDelivery, planInputError } from "@/lib/planner";
 import { resolveFarmScope } from "./scope";
 
 export type Season = typeof seasons.$inferSelect;
@@ -148,4 +149,46 @@ export async function setSeasonStatus(
     if (isUniqueViolation(error)) throw new ValidationError("This farm already has a current season.");
     throw error;
   }
+}
+
+/** The season's plan, with the planner defaults for anything not saved yet. */
+export function seasonPlanInput(season: Season, firstArrival?: string | null): PlanInput & { saved: boolean } {
+  const weeks = season.planGrowOutWeeks;
+  return {
+    saved: season.planTargetBirds !== null,
+    targetBirds: season.planTargetBirds ?? PLAN_DEFAULTS.targetBirds,
+    mortalityBps: season.planMortalityBps ?? PLAN_DEFAULTS.mortalityBps,
+    chicksPerDelivery: season.planChicksPerDelivery ?? PLAN_DEFAULTS.chicksPerDelivery,
+    firstDelivery: season.planFirstDelivery ?? firstArrival ?? defaultFirstDelivery(season.year),
+    growOutWeeks: weeks && weeks.length === 2 ? [weeks[0], weeks[1]] : [...PLAN_DEFAULTS.growOutWeeks],
+    finishBy: season.planFinishBy,
+  };
+}
+
+/** Save the season plan. The farm owner or ZMMC, while the season is not closed. */
+export async function updateSeasonPlan(
+  db: Db,
+  actor: Actor,
+  input: PlanInput & { seasonId: string },
+): Promise<Season> {
+  const season = await loadSeason(db, input.seasonId);
+  await resolveFarmScope(db, actor, season.farmId, { entity: "season", entityId: season.id, action: "farm_data.update" });
+  if (!canManageSeasons(actor, season.farmId)) throw new ForbiddenError("Only the farm owner or ZMMC can change the season plan.");
+  if (season.status === "closed") throw new ValidationError("This season is closed and can no longer be changed.");
+  const problem = planInputError(input);
+  if (problem) throw new ValidationError(problem);
+  const [updated] = await db
+    .update(seasons)
+    .set({
+      planTargetBirds: input.targetBirds,
+      planMortalityBps: input.mortalityBps,
+      planChicksPerDelivery: input.chicksPerDelivery,
+      planFirstDelivery: input.firstDelivery,
+      planGrowOutWeeks: [...input.growOutWeeks],
+      planFinishBy: input.finishBy,
+    })
+    .where(and(eq(seasons.id, season.id), ne(seasons.status, "closed")))
+    .returning();
+  if (!updated) throw new ValidationError("This season is closed and can no longer be changed.");
+  return updated;
 }

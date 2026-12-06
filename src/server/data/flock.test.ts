@@ -11,11 +11,13 @@ import {
   createSeason,
   getBatch,
   getBrood,
+  seasonPlanInput,
   listBroods,
   setSeasonStatus,
   splitBrood,
   updateBatch,
   updateBrood,
+  updateSeasonPlan,
   updateFarmSettings,
 } from ".";
 
@@ -270,5 +272,42 @@ describe("farm settings", () => {
 
   it("rejects a day that is not 1 to 7", async () => {
     await expect(updateFarmSettings(db, owner, { slaughterWeekday: 8 })).rejects.toBeInstanceOf(ValidationError);
+  });
+});
+
+describe("season plan", () => {
+  const plan = {
+    targetBirds: 10_000,
+    mortalityBps: 600,
+    chicksPerDelivery: 660,
+    firstDelivery: "2030-01-28",
+    growOutWeeks: [9, 10] as [number, number],
+    finishBy: "2030-11-08",
+  };
+
+  it("shows defaults until saved, then the saved plan", async () => {
+    const season = await createSeason(db, owner, { year: 2030, name: "2030 plan" });
+    const before = seasonPlanInput(season);
+    expect(before).toMatchObject({ saved: false, targetBirds: 10_000, mortalityBps: 700, firstDelivery: "2030-01-21" });
+    expect(seasonPlanInput(season, "2030-02-04").firstDelivery).toBe("2030-02-04");
+
+    const saved = await updateSeasonPlan(db, owner, { seasonId: season.id, ...plan });
+    expect(seasonPlanInput(saved)).toMatchObject({ saved: true, ...plan });
+  });
+
+  it("staff cannot change it, bad values are refused, closed seasons are read-only", async () => {
+    const season = await createSeason(db, owner, { year: 2031, name: "2031 plan" });
+    await expect(updateSeasonPlan(db, staff, { seasonId: season.id, ...plan })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(updateSeasonPlan(db, ownerB, { seasonId: season.id, ...plan })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(updateSeasonPlan(db, owner, { seasonId: season.id, ...plan, mortalityBps: 9000 })).rejects.toThrow(/Mortality aim/);
+    await setSeasonStatus(db, owner, { seasonId: season.id, status: "closed" });
+    await expect(updateSeasonPlan(db, owner, { seasonId: season.id, ...plan })).rejects.toThrow(/closed/);
+  });
+
+  it("ZMMC can set a farm's plan, and it is audited", async () => {
+    const season = await createSeason(db, owner, { year: 2032, name: "2032 plan" });
+    await updateSeasonPlan(db, ops, { seasonId: season.id, ...plan });
+    const rows = await db.select().from(auditLog).where(and(eq(auditLog.entityId, season.id), eq(auditLog.action, "farm_data.update")));
+    expect(rows).toHaveLength(1);
   });
 });

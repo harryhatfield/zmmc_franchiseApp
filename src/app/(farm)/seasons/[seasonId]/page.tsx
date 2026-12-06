@@ -44,6 +44,11 @@ export default async function SeasonPage({ params }: { params: Promise<{ seasonI
           {season.endDate ? ` to ${formatDate(season.endDate)}` : ""}. {broods.length} broods, {formatCount(chicks)}{" "}
           chicks delivered.
         </p>
+        <p className="mt-2">
+          <Link href={`/seasons/${season.id}/plan`} className={linkClass}>
+            {season.planTargetBirds ? `Season plan: aiming for ${formatCount(season.planTargetBirds)} birds` : "Plan the season"}
+          </Link>
+        </p>
         {season.status === "closed" ? (
           <p className="mt-2 rounded-md bg-cream-50 p-3 text-sm">This season is closed. Its records are read-only.</p>
         ) : null}
