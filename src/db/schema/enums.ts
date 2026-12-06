@@ -1,0 +1,15 @@
+import { pgEnum } from "drizzle-orm/pg-core";
+
+export const roleEnum = pgEnum("role", ["zmmc_admin", "zmmc_ops", "farm_owner", "farm_staff"]);
+export const feeModelEnum = pgEnum("fee_model", ["msf", "set_fee"]);
+export const farmStatusEnum = pgEnum("farm_status", ["onboarding", "active", "paused", "left"]);
+export const seasonStatusEnum = pgEnum("season_status", ["planning", "active", "closed"]);
+export const breedEnum = pgEnum("breed", ["hubbard_787", "hubbard_757"]);
+export const batchStageEnum = pgEnum("batch_stage", ["brooder", "pasture", "processed", "closed"]);
+export const mortalityCauseEnum = pgEnum("mortality_cause", ["predator", "heat", "culled", "unknown", "other"]);
+export const ticketCategoryEnum = pgEnum("ticket_category", ["equipment", "supply", "systems", "food_safety", "other"]);
+export const ticketUrgencyEnum = pgEnum("ticket_urgency", ["low", "normal", "urgent"]);
+export const ticketStatusEnum = pgEnum("ticket_status", ["open", "in_progress", "waiting_on_farm", "closed"]);
+export const libraryCategoryEnum = pgEnum("library_category", ["operations_manual", "haccp", "rearing_policy", "other"]);
+
+export type Role = (typeof roleEnum.enumValues)[number];
