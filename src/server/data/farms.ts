@@ -1,5 +1,5 @@
 import { asc, eq } from "drizzle-orm";
-import type { Db } from "@/db/client";
+import type { Db } from "@/db/connect";
 import { farms } from "@/db/schema";
 import { type Actor, isZmmcRole } from "../permissions";
 import { NotFoundError } from "./errors";

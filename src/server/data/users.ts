@@ -1,5 +1,5 @@
 import { and, eq, isNull } from "drizzle-orm";
-import type { Db } from "@/db/client";
+import type { Db } from "@/db/connect";
 import { users } from "@/db/schema";
 
 /** Used by sign in: only an existing, enabled user can receive a login link. */

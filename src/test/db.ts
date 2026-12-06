@@ -1,7 +1,7 @@
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
-import type { Db } from "@/db/client";
+import type { Db } from "@/db/connect";
 import * as schema from "@/db/schema";
 
 /** A fresh in-memory Postgres with the real migrations applied. */

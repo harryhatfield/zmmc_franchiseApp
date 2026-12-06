@@ -12,10 +12,9 @@
  *   SEED_FARM_USERS="someone@example.com=Berkshire Broilers,other@example.com=Hampton Estate"
  */
 import { config } from "dotenv";
-import { Pool } from "@neondatabase/serverless";
 import { eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/neon-serverless";
 import { DEFAULT_FEE_RATES } from "../lib/fees";
+import { connect, driverFromEnv } from "./connect";
 import * as schema from "./schema";
 
 config({ path: ".env.local", quiet: true });
@@ -34,8 +33,7 @@ async function main() {
   const url = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
   if (!url) throw new Error("Set DATABASE_URL_UNPOOLED or DATABASE_URL before seeding.");
 
-  const pool = new Pool({ connectionString: url });
-  const db = drizzle({ client: pool, schema });
+  const { db, close } = connect(url, driverFromEnv(process.env.DATABASE_DRIVER));
 
   try {
     const farmIds = new Map<string, string>();
@@ -84,7 +82,7 @@ async function main() {
       console.log(inserted.length ? `Farm owner created: ${email} (${farmName})` : `User exists: ${email}`);
     }
   } finally {
-    await pool.end();
+    await close();
   }
 }
 

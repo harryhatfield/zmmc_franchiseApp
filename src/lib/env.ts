@@ -19,6 +19,14 @@ const schema = z
 
     DATABASE_URL: z.string().min(1),
     DATABASE_URL_UNPOOLED: optional,
+    // "pg" (default, node-postgres over TCP) or "http" (Neon serverless driver over HTTPS).
+    DATABASE_DRIVER: z.enum(["pg", "http"]).default("pg"),
+
+    // Neon object storage (bucket "uploads"). Injected by `neon env pull` / `neon deploy`.
+    AWS_ACCESS_KEY_ID: optional,
+    AWS_SECRET_ACCESS_KEY: optional,
+    AWS_ENDPOINT_URL_S3: optional,
+    AWS_REGION: optional,
 
     AUTH_SECRET: z.string().min(32, "AUTH_SECRET must be at least 32 characters. Generate one with: npx auth secret"),
     AUTH_URL: z.url(),

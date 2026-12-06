@@ -1,4 +1,4 @@
-import type { Db } from "@/db/client";
+import type { Db } from "@/db/connect";
 import { auditLog } from "@/db/schema";
 import { type Actor, canAccessFarm, isZmmcRole } from "../permissions";
 import { ForbiddenError } from "./errors";

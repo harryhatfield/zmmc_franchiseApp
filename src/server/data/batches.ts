@@ -1,5 +1,5 @@
 import { and, asc, eq, getTableColumns } from "drizzle-orm";
-import type { Db } from "@/db/client";
+import type { Db } from "@/db/connect";
 import { batches, seasons } from "@/db/schema";
 import type { Actor } from "../permissions";
 import { resolveFarmScope } from "./scope";

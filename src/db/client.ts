@@ -1,27 +1,21 @@
-import { Pool } from "@neondatabase/serverless";
-import { drizzle, type NeonDatabase } from "drizzle-orm/neon-serverless";
-import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { env } from "@/lib/env";
+import { connect, type Connection, type Db } from "./connect";
 import * as schema from "./schema";
 
-/** Any Drizzle Postgres database with our schema. Lets tests pass an in-memory database. */
-export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
+export type { Db } from "./connect";
 
-const globalForDb = globalThis as unknown as { zmmcDb?: NeonDatabase<typeof schema> };
+const globalForDb = globalThis as unknown as { zmmcDb?: Connection };
 
 /**
- * The app's database. Created on first use, not at import, so `next build`
- * works without database credentials.
- *
- * Hostinger runs a long-lived Node process, so one pool per process. Node 22
- * provides a global WebSocket, which the Neon serverless driver uses.
+ * The app's database, created on first use (not at import) so `next build`
+ * works without credentials. One pool per process.
  */
-export function getDb(): NeonDatabase<typeof schema> {
+export function getDb(): Db {
   if (!globalForDb.zmmcDb) {
-    const pool = new Pool({ connectionString: env().DATABASE_URL });
-    globalForDb.zmmcDb = drizzle({ client: pool, schema });
+    const config = env();
+    globalForDb.zmmcDb = connect(config.DATABASE_URL, config.DATABASE_DRIVER);
   }
-  return globalForDb.zmmcDb;
+  return globalForDb.zmmcDb.db;
 }
 
 export { schema };

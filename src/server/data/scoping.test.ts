@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { Db } from "@/db/client";
+import type { Db } from "@/db/connect";
 import { auditLog, batches, farms, mortalityEntries, seasons, tickets, users } from "@/db/schema";
 import { createTestDb } from "@/test/db";
 import type { Actor } from "../permissions";
