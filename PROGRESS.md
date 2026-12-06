@@ -4,8 +4,8 @@
 
 - [x] 1. Scaffold: Next.js 16 (App Router, TypeScript strict, Tailwind 4, ESLint), npm, folder structure
 - [x] 2. Env handling: `.env.example`, `src/lib/env.ts` (Zod, validated at server start), `.gitignore`
-- [~] 3. Neon and Drizzle: client, config, Phase 1a schema, first migration (`drizzle/0000_init.sql`), seed script. **Waiting for the Neon `dev` connection strings** to run it against a real database
-- [~] 4. Health route `/api/health`. Built and tested locally (returns 503 with no database). Needs Neon to show `ok`
+- [x] 3. Neon and Drizzle: Neon project `small-rain-76465433` (branch `production`), migration applied (13 tables), seed run (both trial farms, network settings). No admin users yet: `SEED_ADMIN_EMAILS` still needed
+- [x] 4. Health route `/api/health`: `{"ok":true,"db":"ok"}` against Neon. Also reports object storage
 - [~] 5. Resend and React Email: send wrapper, `MagicLink`, `TicketCreated`, `TicketReply`. **Waiting for Harry to verify `zmmc.co.uk` in Resend**, then a real test email
 - [x] 6. Auth: magic link, invite only (unknown emails see the same screen, no email sent), role and `farmId` in the session, route protection by group. Needs a real database and Resend key for an end to end check
 - [x] 7. Data access layer with farm scoping and audit logging. Vitest proves a farm user cannot read another farm's data (runs against an in-memory Postgres with the real migration)
@@ -17,12 +17,17 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
 
 ## Waiting on Harry
 
-1. **Neon**: the `dev` branch pooled and direct connection strings (for local work), then staging and production in Hostinger. See `docs/deploy.md` step 1.
+- **Neon CLI sign in, for object storage**: `neon deploy` needs a Neon API key (set `NEON_API_KEY` in the cloud environment's secrets, or run `neon deploy` on your own machine). Until then the `uploads` bucket is not provisioned and `/api/health` shows `"storage":"not_configured"`. The storage code is in place and checks write, read and delete once credentials exist.
+- **Reset the `neondb_owner` password** in Neon: the connection string was shared in chat. Update `.env.local` and Hostinger afterwards.
+
+1. **Neon branches**: the project has a `production` branch (the brief planned `main`). Create `staging` and `dev` branches and give each environment its own connection strings. See `docs/deploy.md` step 1.
 2. **Resend**: verify `zmmc.co.uk` and create an API key. See `docs/deploy.md` step 2.
 3. **Hostinger and Cloudflare**: both web apps, domains, environment variables. See `docs/deploy.md` steps 3 to 5.
 4. **Seed emails**: which addresses should be the first ZMMC admins (`SEED_ADMIN_EMAILS`), and one farm user email per trial farm for the sign in test (`SEED_FARM_USERS`).
 
 ## Decisions needed from Harry
+
+- **Neon region**: the project is in AWS US East (Ohio). The brief asked for London, otherwise Frankfurt. Object storage is offered in Frankfurt (`aws-eu-central-1`) but not London. Keep Ohio, or recreate in Frankfurt before real farm data goes in? Recreating now costs nothing; later it means a data move.
 
 1. **Fee base**: which figure do the 6% MSF and 1% Marketing Levy apply to (for example gross sales excluding VAT)? Needed for fee statements, not for Phase 1a.
 2. **Farm status values**: I used `onboarding`, `active`, `paused`, `left`. Confirm or replace.
@@ -39,6 +44,8 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
 - **File uploads**: Neon object storage is on, with one private bucket, `uploads`. No upload code yet. It is wired in when the first feature needs files (for example ticket photos). Files stay private and are served through the app with permission checks, never by public link.
 
 ## Notes
+
+- Database driver: node-postgres with a pool by default (Neon's recommendation for a long-running Node server such as Hostinger). `DATABASE_DRIVER=http` switches to Neon's HTTPS driver, used to test from the cloud sandbox, which blocks Postgres TCP. The node-postgres path is unit tested but first runs against Neon on Hostinger: confirm with `/api/health` after deploying.
 
 - Next.js 16 renames middleware to `proxy` (`src/proxy.ts`). It only checks for a session cookie; layouts and the data layer do the real checks against the database.
 - The database client is created on first use, so `npm run build` works without credentials.

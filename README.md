@@ -24,7 +24,10 @@ Fill in `.env.local`:
 
 - `NEXT_PUBLIC_APP_URL` and `AUTH_URL`: `http://localhost:3000`
 - `APP_ENV`: `development`
-- `DATABASE_URL` / `DATABASE_URL_UNPOOLED`: the Neon `dev` branch (pooled / direct)
+- `DATABASE_URL` / `DATABASE_URL_UNPOOLED`: Neon pooled / direct connection strings
+- `DATABASE_DRIVER`: leave empty (node-postgres over TCP). Set `http` only where port 5432 is
+  blocked: the app then talks to Neon over HTTPS (port 443)
+- `AWS_*`: Neon object storage credentials for the `uploads` bucket (`neon env pull` writes them)
 - `AUTH_SECRET`: run `npx auth secret`
 - `EMAIL_FROM`, `EMAIL_REPLY_TO`: as in `.env.example`
 - `RESEND_API_KEY`: leave empty to print emails (including sign in links) to the terminal
@@ -51,7 +54,7 @@ Open http://localhost:3000, enter your email, and use the link printed in the te
 | `npm test` | Vitest: permission rules, farm scoping against an in-memory Postgres with the real migrations, env validation |
 | `npm run test:e2e` | Playwright against a built app (`npm run build` first). Set `E2E_BASE_URL` to test a deployed site |
 | `npm run db:generate` | Generate a SQL migration from schema changes in `src/db/schema` |
-| `npm run db:migrate` | Apply migrations using `DATABASE_URL_UNPOOLED` |
+| `npm run db:migrate` | Apply migrations using `DATABASE_URL_UNPOOLED` (honours `DATABASE_DRIVER`) |
 | `npm run db:studio` | Drizzle Studio |
 | `npm run db:seed` | Create the trial farms and seed users (safe to re-run) |
 | `npm run email:dev` | Preview email templates on http://localhost:3001 |
@@ -69,9 +72,18 @@ src/db/schema            Drizzle schema; migrations in drizzle/
 src/server/permissions.ts role rules (pure, unit tested)
 src/server/data          data access layer: every farm-owned query is scoped here
 src/lib/env.ts           environment validation
+src/db/connect.ts        database drivers: node-postgres (default) or Neon HTTPS
+src/lib/storage.ts       Neon object storage, private "uploads" bucket
 src/lib/email/send.ts    the only way to send email
 src/emails               React Email templates
 ```
+
+## Neon
+
+`neon.ts` declares the Neon services (Postgres, private bucket `uploads`). `.neon` (git ignored)
+links the checkout to project `small-rain-76465433`, branch `production`. With the Neon CLI
+signed in, `neon deploy` provisions what `neon.ts` declares and writes the credentials to
+`.env.local`. `GET /api/health` reports `db` and `storage` (`ok`, `error` or `not_configured`).
 
 ## Access rules
 

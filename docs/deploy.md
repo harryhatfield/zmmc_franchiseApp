@@ -45,6 +45,7 @@ In the growing season, nothing deploys to production Monday to Wednesday.
    | `APP_ENV` | `production` |
    | `DATABASE_URL` | Neon `main` branch, pooled |
    | `DATABASE_URL_UNPOOLED` | Neon `main` branch, direct |
+   | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION` | Neon object storage for the branch (`neon env pull` shows them) |
    | `AUTH_SECRET` | New random value: run `npx auth secret` or `openssl rand -base64 33`. Different from staging. |
    | `AUTH_URL` | `https://app.zmmc.co.uk` |
    | `AUTH_TRUST_HOST` | `true` |
@@ -52,6 +53,8 @@ In the growing season, nothing deploys to production Monday to Wednesday.
    | `EMAIL_FROM` | `ZMMC <notifications@zmmc.co.uk>` |
    | `EMAIL_REPLY_TO` | `info@thezeromilesmeatcompany.co.uk` |
 
+   Leave `DATABASE_DRIVER` unset: Hostinger runs a long-lived Node process, so the app uses
+   node-postgres with a connection pool (Neon's recommendation for that runtime).
    `SEED_ADMIN_EMAILS` and the Xero keys are not needed on the server.
    `NEXT_PUBLIC_APP_URL` is read at build time, so redeploy after changing it.
 6. Confirm auto-deploy on push is on.
@@ -85,6 +88,7 @@ Seed once per environment (creates the trial farms and admin users; safe to re-r
 DATABASE_URL_UNPOOLED="<neon direct url>" SEED_ADMIN_EMAILS="a@example.com,b@example.com" npm run db:seed
 ```
 
+Where port 5432 is blocked, add `DATABASE_DRIVER=http` to either command to go over HTTPS.
 Never run `drizzle-kit push` against staging or production.
 
 ## 7. Check
