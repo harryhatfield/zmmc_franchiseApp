@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "@/db/connect";
-import { farms, users } from "@/db/schema";
+import { eq } from "drizzle-orm";
+import { farms, seasons, users } from "@/db/schema";
 import { addDays, mondayOf, todayInLondon } from "@/lib/dates";
 import { createTestDb } from "@/test/db";
 import type { Actor } from "../permissions";
@@ -53,6 +54,11 @@ beforeAll(async () => {
   ownerB = { userId: rows[2].id, role: "farm_owner", farmId: b.id };
   [packed, loose] = (await listProducts(db, owner)).map((p) => p.id);
   seasonId = (await createSeason(db, owner, { year: Number(thisMonday.slice(0, 4)), name: "This season", makeCurrent: true })).id;
+  // A season plan whose slaughter weeks run every week from this week (first delivery 9 weeks ago).
+  await db
+    .update(seasons)
+    .set({ planTargetBirds: 10_000, planMortalityBps: 700, planChicksPerDelivery: 660, planFirstDelivery: addDays(thisMonday, -63), planGrowOutWeeks: [9, 10] })
+    .where(eq(seasons.id, seasonId));
   smith = (await createCustomer(db, owner, { name: "Smith's Butchers" })).id;
   jones = (await createCustomer(db, owner, { name: "Jones Deli" })).id;
 });
@@ -62,6 +68,18 @@ afterAll(async () => {
 });
 
 describe("customers' planned orders", () => {
+  it("the coming weeks are the season's slaughter weeks, not every week", async () => {
+    const before = await comingWeeks(db, staff, { weeks: 40 });
+    expect(before.season.planned).toBe(true);
+    expect(before.weeks[0].monday).toBe(thisMonday);
+    // 17 deliveries (613 birds each) make 34 slaughter weeks: when the plan ends, so do the weeks.
+    expect(before.weeks.length).toBeLessThan(40);
+    await db.update(seasons).set({ planTargetBirds: null }).where(eq(seasons.id, seasonId));
+    const unplanned = await comingWeeks(db, staff);
+    expect(unplanned).toMatchObject({ season: { planned: false }, weeks: [] });
+    await db.update(seasons).set({ planTargetBirds: 10_000 }).where(eq(seasons.id, seasonId));
+  });
+
   let weekly: string;
   let fortnightly: string;
 
@@ -93,7 +111,7 @@ describe("customers' planned orders", () => {
   });
 
   it("the coming weeks add up birds packed and loose", async () => {
-    const weeks = await comingWeeks(db, staff, { weeks: 4 });
+    const { weeks } = await comingWeeks(db, staff, { weeks: 4 });
     expect(weeks.map((w) => [w.packed, w.loose])).toEqual([
       [20, 0],
       [25, 10],
@@ -118,14 +136,14 @@ describe("customers' planned orders", () => {
     // Cancelling one week's order leaves that week cancelled, and the coming weeks count it no more.
     await setOrderStatus(db, staff, { orderId: jonesOrder.order.id, status: "cancelled" });
     expect(await addPlannedOrders(db, staff, day.id)).toEqual({ added: 0 });
-    const weeks = await comingWeeks(db, staff, { weeks: 2 });
+    const { weeks } = await comingWeeks(db, staff, { weeks: 2 });
     expect([weeks[1].packed, weeks[1].loose]).toEqual([20, 0]);
   });
 
   it("changing or stopping a plan affects weeks not yet made", async () => {
     await updateStandingOrder(db, staff, { standingOrderId: weekly, frequency: "weekly", startDate: week(0), items: [{ productId: packed, requestedBirds: 24 }] });
     await setStandingOrderStopped(db, owner, { standingOrderId: fortnightly, stopped: true });
-    const weeks = await comingWeeks(db, staff, { weeks: 4 });
+    const { weeks } = await comingWeeks(db, staff, { weeks: 4 });
     expect(weeks.map((w) => [w.packed, w.loose])).toEqual([
       [24, 0],
       [20, 0], // already made into an order at 20

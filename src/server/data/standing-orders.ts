@@ -1,13 +1,15 @@
 import { and, asc, eq, gte, inArray, isNotNull, lte, ne } from "drizzle-orm";
 import type { Db } from "@/db/connect";
-import { customers, orderItems, orders, packagingDays, products, standingOrderItems, standingOrders } from "@/db/schema";
+import { batches, customers, orderItems, orders, packagingDays, products, seasons, slaughterDays, standingOrderItems, standingOrders } from "@/db/schema";
 import { addDays, isIsoDate, mondayOf, todayInLondon } from "@/lib/dates";
 import { isWholeBird } from "@/lib/packaging";
-import { type Frequency, FREQUENCIES, isDueInWeek, isFinished, nextDueWeeks } from "@/lib/standing-orders";
+import { planInputError, planSeason } from "@/lib/planner";
+import { type Frequency, FREQUENCIES, dueWeeksIn, isDueInWeek, isFinished } from "@/lib/standing-orders";
 import type { Actor } from "../permissions";
 import { NotFoundError, ValidationError } from "./errors";
 import { type OrderItemInput, checkItems, getPackagingDayForEdit } from "./packaging";
 import { resolveFarmScope } from "./scope";
+import { seasonPlanInput } from "./seasons";
 
 export type StandingOrder = typeof standingOrders.$inferSelect;
 
@@ -44,6 +46,49 @@ async function loadPlan(db: Db, actor: Actor, planId: string, action?: string) {
   return plan;
 }
 
+export type SeasonWeeks = {
+  season: { id: string; name: string } | null;
+  /** True when the season plan has been saved, so its slaughter weeks are known. */
+  planned: boolean;
+  /** Mondays of the season's slaughter weeks from this week on, in order. */
+  weeks: string[];
+};
+
+/**
+ * The slaughter weeks of the farm's season: the active season, or else the next season being
+ * planned. Weeks come from the saved season plan, plus any batch's target slaughter week and any
+ * slaughter or packaging day actually set up (so a week added outside the plan still shows).
+ */
+async function seasonWeeksFor(db: Db, farmId: string): Promise<SeasonWeeks> {
+  const rows = await db.select().from(seasons).where(eq(seasons.farmId, farmId));
+  const thisMonday = mondayOf(todayInLondon());
+  const season =
+    rows.find((s) => s.status === "active") ??
+    rows.filter((s) => s.status === "planning").sort((a, b) => a.year - b.year).find((s) => s.year >= Number(thisMonday.slice(0, 4))) ??
+    null;
+  if (!season) return { season: null, planned: false, weeks: [] };
+  const weeks = new Set<string>();
+  const input = seasonPlanInput(season);
+  if (input.saved && !planInputError(input)) for (const d of planSeason(input).deliveries) for (const w of d.slaughterWeeks) weeks.add(w);
+  const [batchWeeks, slaughter, packing] = await Promise.all([
+    db.select({ week: batches.targetSlaughterWeek }).from(batches).where(eq(batches.seasonId, season.id)),
+    db.select({ date: slaughterDays.date }).from(slaughterDays).where(eq(slaughterDays.seasonId, season.id)),
+    db.select({ date: packagingDays.date }).from(packagingDays).where(eq(packagingDays.seasonId, season.id)),
+  ]);
+  for (const b of batchWeeks) if (b.week) weeks.add(mondayOf(b.week));
+  for (const d of [...slaughter, ...packing]) weeks.add(mondayOf(d.date));
+  return {
+    season: { id: season.id, name: season.name },
+    planned: input.saved,
+    weeks: [...weeks].filter((w) => w >= thisMonday).sort(),
+  };
+}
+
+export async function getSeasonWeeks(db: Db, actor: Actor, farmId?: string): Promise<SeasonWeeks> {
+  const scoped = await resolveFarmScope(db, actor, farmId, { entity: "season" });
+  return seasonWeeksFor(db, scoped);
+}
+
 /** Customers' planned orders with what they want and the next weeks they are due. */
 export async function listStandingOrders(db: Db, actor: Actor, opts: { farmId?: string; customerId?: string; includeFinished?: boolean } = {}) {
   const scoped = await resolveFarmScope(db, actor, opts.farmId, { entity: "standing_order" });
@@ -61,12 +106,13 @@ export async function listStandingOrders(db: Db, actor: Actor, opts: { farmId?: 
         .where(inArray(standingOrderItems.standingOrderId, rows.map((r) => r.plan.id)))
     : [];
   const today = todayInLondon();
+  const { weeks } = await seasonWeeksFor(db, scoped);
   return rows
     .map((r) => ({
       ...r,
       items: items.filter((i) => i.item.standingOrderId === r.plan.id).map((i) => ({ ...i.item, productName: i.productName, kind: i.kind })),
       finished: isFinished(r.plan, today),
-      nextWeeks: nextDueWeeks(r.plan, today, 3),
+      nextWeeks: dueWeeksIn(r.plan, weeks, 3),
     }))
     .filter((r) => opts.includeFinished || !r.finished);
 }
@@ -82,7 +128,8 @@ export async function getStandingOrder(db: Db, actor: Actor, planId: string) {
     .where(eq(orders.standingOrderId, plan.id))
     .orderBy(asc(packagingDays.date));
   const today = todayInLondon();
-  return { plan, customer, items, made, finished: isFinished(plan, today), nextWeeks: nextDueWeeks(plan, today, 6) };
+  const { weeks } = await seasonWeeksFor(db, plan.farmId);
+  return { plan, customer, items, made, finished: isFinished(plan, today), nextWeeks: dueWeeksIn(plan, weeks, 6) };
 }
 
 export async function createStandingOrder(db: Db, actor: Actor, input: StandingOrderInput & { farmId?: string }): Promise<StandingOrder> {
@@ -181,10 +228,13 @@ export type WeekDemand = {
  * Birds on order for the coming weeks, to plan slaughter: orders already on packaging days,
  * plus planned orders not yet made into orders.
  */
-export async function comingWeeks(db: Db, actor: Actor, opts: { farmId?: string; weeks?: number } = {}): Promise<WeekDemand[]> {
+export async function comingWeeks(db: Db, actor: Actor, opts: { farmId?: string; weeks?: number } = {}): Promise<{ season: SeasonWeeks; weeks: WeekDemand[] }> {
   const farmId = await resolveFarmScope(db, actor, opts.farmId, { entity: "standing_order" });
-  const first = mondayOf(todayInLondon());
-  const last = addDays(first, 7 * (opts.weeks ?? 6) - 1);
+  const season = await seasonWeeksFor(db, farmId);
+  const mondays = season.weeks.slice(0, opts.weeks ?? 6);
+  if (mondays.length === 0) return { season, weeks: [] };
+  const first = mondays[0];
+  const last = addDays(mondays.at(-1)!, 6);
   const farmProducts = await db.select({ id: products.id, name: products.name, kind: products.kind }).from(products).where(eq(products.farmId, farmId));
   const product = new Map(farmProducts.map((p) => [p.id, p]));
   const days = await db
@@ -232,7 +282,7 @@ export async function comingWeeks(db: Db, actor: Actor, opts: { farmId?: string;
   };
 
   const weeks: WeekDemand[] = [];
-  for (let monday = first; monday <= last; monday = addDays(monday, 7)) {
+  for (const monday of mondays) {
     const sunday = addDays(monday, 6);
     const inWeek = (d: string) => d >= monday && d <= sunday;
     const made = new Set(madeAll.filter((m) => inWeek(m.date)).map((m) => m.planId));
@@ -252,5 +302,5 @@ export async function comingWeeks(db: Db, actor: Actor, opts: { farmId?: string;
       loose: rows.reduce((s, r) => s + r.loose, 0),
     });
   }
-  return weeks;
+  return { season, weeks };
 }
