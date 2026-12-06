@@ -7,3 +7,6 @@ export * from "./batches";
 export * from "./mortality";
 export * from "./tickets";
 export * from "./users";
+export * from "./sales";
+export * from "./packaging";
+export * from "./slaughter";

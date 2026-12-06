@@ -93,4 +93,22 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
   - **Add a person** to a farm (zmmc_admin): owner or staff, with an optional invitation email.
   - **Status** (zmmc_admin): onboarding, active, paused, left.
   - **First sign in**: everyone gives their name. The owner must also fill in the farm's contact name, phone, contact email, address, town and postcode (UK postcode checked) before using the portal. Owners can edit these later in Settings; ZMMC can edit them from the farm page.
+- [x] **Packaging day** (Vitest: 168 tests in total; browser walkthrough: 24 of 24 checks). Migration `0004_packaging_day`.
+  - **Price list** (owner): whole chicken packed and loose, plus extras (necks, feet...), each in £/kg. **Customers** (owner) with their Xero contact name, address and, if different, their own prices.
+  - **Invoice settings** (owner): number prefix and next number, Xero sales account code, payment terms.
+  - **Orders** are taken ahead for a packaging day: birds packed, birds loose, and ticked extras (optional rough kg). Staff can add orders; they never see prices.
+  - **Weighing**: on each order, pick packed, loose or an extra and type each weight; running count, total and average against what was ordered. Weights are kept on the phone until the server confirms them, so no signal loses nothing (sent to `/api/packaging/weights`, ids made on the phone so a resend is stored once). A slipped decimal (outside 0.5 to 8 kg a bird) is refused.
+  - Weights are food safety records: a wrong one is removed with a reason and kept in the record, never deleted.
+  - **Day figures**: birds, total kg, average, range, per product.
+  - **Invoices** (owner): one button invoices every packed order: kg times £/kg (customer price first, then the farm's), one line per product, zero-rated. A draft can be undone until it is exported.
+  - **Xero**: one CSV per day in Xero's sales invoice import format (`docs/xero-csv.md`). **Delivery note** per order, printable, no prices.
+- [x] **Slaughter day and cold chain** (Vitest: 180 tests in total; browser walkthrough: 21 of 21 checks). Migration `0005_slaughter_day`.
+  - **Birds**: a big Bird button, one tap per bird, timed. **Unfit bird** asks for a reason from a set list (bruising, skin damage, abscess or infection, ascites, broken bone, overscald, dead before slaughter, other) plus a note (required for Other). Running count, fit and unfit by reason, first and last bird times and how long it took.
+  - A bird tapped in error is removed with a reason; a bird can be changed between fit and unfit. Both keep the original in the record.
+  - **Into the fridge**: birds logged as they go in, by time, against the fit birds.
+  - **Fridge temperatures**: a reading every 60 minutes until below 5 °C (the screen shows when the next is due, red once overdue), then monitored. A reading at or above 5 °C after that is flagged red and emails the farm owner and ZMMC ops (admins if there is no ops user).
+  - Works with no signal, like weighing: kept on the phone until the server confirms (`/api/slaughter/records`).
+  - **Finish slaughter** stops new birds (can be reopened) and can mark the batch processed. Fridge readings carry on.
+  - **Packaging day** links to its slaughter day (taking its batch) and shows slaughtered, unfit and fit birds against birds weighed.
+  - To confirm with Maciej: the list of unfit reasons.
 - [ ] Library: **deferred** (Harry, 06/12/2026). Not part of the January 2027 launch; to be built for the pre-2028 roll out. The `library_documents` table stays in the schema, unused.

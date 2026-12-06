@@ -1,0 +1,68 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { ActionForm, Field, SelectField } from "@/components/forms";
+import { cardClass, linkClass } from "@/components/ui";
+import { getDb } from "@/db/client";
+import { todayInLondon } from "@/lib/dates";
+import { formatDateWithDay } from "@/lib/format";
+import { getCurrentSeason, listBatches, listSlaughterDays } from "@/server/data";
+import { requireFarmUser } from "@/server/session";
+import { createSlaughterDayAction } from "./actions";
+
+export const metadata: Metadata = { title: "Slaughter" };
+
+export default async function SlaughterPage() {
+  const user = await requireFarmUser();
+  const db = getDb();
+  const days = await listSlaughterDays(db, user, user.farmId);
+  const season = await getCurrentSeason(db, user, user.farmId);
+  const seasonBatches = season ? await listBatches(db, user, { farmId: user.farmId, seasonId: season.id }) : [];
+
+  return (
+    <div className="space-y-8">
+      <div>
+        <h1 className="font-serif text-3xl font-semibold text-teal">Slaughter</h1>
+        <p className="mt-1 text-muted">Each bird as it is slaughtered, any unfit for consumption, and the cold chain: birds into the fridge and its temperature.</p>
+      </div>
+
+      {days.length === 0 ? (
+        <p className="text-muted">No slaughter days yet.</p>
+      ) : (
+        <ul className="space-y-3">
+          {days.map((d) => (
+            <li key={d.day.id} className={`${cardClass} flex flex-wrap items-baseline justify-between gap-2`}>
+              <Link href={`/slaughter/${d.day.id}`} className={`${linkClass} text-lg`}>
+                {formatDateWithDay(d.day.date)}
+              </Link>
+              <span className="text-sm text-muted">
+                {d.birds} {d.birds === 1 ? "bird" : "birds"} · {d.unfit} unfit
+                {d.batchCode ? ` · batch ${d.batchCode}` : ""}
+                {d.day.finishedAt ? " · finished" : " · in progress"}
+                {d.seasonStatus !== "active" ? ` · ${d.seasonName}` : ""}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <section aria-labelledby="new-day" className={cardClass}>
+        <h2 id="new-day" className="mb-4 font-serif text-2xl font-semibold text-teal">
+          Start a slaughter day
+        </h2>
+        {season ? (
+          <ActionForm action={createSlaughterDayAction} submitLabel="Start slaughter day" pendingLabel="Starting">
+            <input type="hidden" name="seasonId" value={season.id} />
+            <Field label="Date" name="date" type="date" defaultValue={todayInLondon()} required />
+            <SelectField
+              label="Batch being slaughtered (optional)"
+              name="batchId"
+              options={[{ value: "", label: "Not set" }, ...seasonBatches.map((b) => ({ value: b.id, label: `Batch ${b.code}` }))]}
+            />
+          </ActionForm>
+        ) : (
+          <p className="text-muted">Start a current season first, under Seasons.</p>
+        )}
+      </section>
+    </div>
+  );
+}
