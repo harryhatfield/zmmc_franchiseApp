@@ -36,6 +36,8 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
 - **ZMMC altering farm data**: `zmmc_ops` and `zmmc_admin` can enter and correct any farm's records and manage its seasons. Closed seasons stay read-only for everyone. Each ZMMC access is written to `audit_log`.
 - **Mortality alert threshold**: 7%, one value for the whole network, stored in `network_settings.mortality_alert_bps` (700). Created by the seed.
 
+- **File uploads**: Neon object storage is on, with one private bucket, `uploads`. No upload code yet. It is wired in when the first feature needs files (for example ticket photos). Files stay private and are served through the app with permission checks, never by public link.
+
 ## Notes
 
 - Next.js 16 renames middleware to `proxy` (`src/proxy.ts`). It only checks for a session cookie; layouts and the data layer do the real checks against the database.
