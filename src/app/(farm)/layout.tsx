@@ -23,6 +23,7 @@ export default async function FarmLayout({ children }: { children: React.ReactNo
   const nav: NavItem[] = [
     { href: "/dashboard", label: "Dashboard" },
     { href: "/seasons", label: "Seasons" },
+    { href: "/packaging", label: "Packing" },
     { href: "/tickets", label: "Support" },
     { href: "/settings", label: "Settings" },
   ];
