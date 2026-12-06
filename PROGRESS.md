@@ -4,7 +4,7 @@
 
 - [x] 1. Scaffold: Next.js 16 (App Router, TypeScript strict, Tailwind 4, ESLint), npm, folder structure
 - [x] 2. Env handling: `.env.example`, `src/lib/env.ts` (Zod, validated at server start), `.gitignore`
-- [x] 3. Neon and Drizzle: Neon project `small-rain-76465433` (branch `production`), migration applied (13 tables), seed run (both trial farms, network settings). No admin users yet: `SEED_ADMIN_EMAILS` still needed
+- [x] 3. Neon and Drizzle: Neon project `small-rain-76465433` (branch `production`), migration applied (13 tables), seed run (both trial farms, network settings). ZMMC users created: Harry and Maciej (`zmmc_admin`), Jack (`zmmc_ops`, operations manager)
 - [x] 4. Health route `/api/health`: `{"ok":true,"db":"ok"}` against Neon. Also reports object storage
 - [~] 5. Resend and React Email: send wrapper, `MagicLink`, `TicketCreated`, `TicketReply`. **Waiting for Harry to verify `zmmc.co.uk` in Resend**, then a real test email
 - [x] 6. Auth: magic link, invite only (unknown emails see the same screen, no email sent), role and `farmId` in the session, route protection by group. Needs a real database and Resend key for an end to end check
@@ -23,7 +23,7 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
 1. **Neon branches**: the project has a `production` branch (the brief planned `main`). Create `staging` and `dev` branches and give each environment its own connection strings. See `docs/deploy.md` step 1.
 2. **Resend**: verify `zmmc.co.uk` and create an API key. See `docs/deploy.md` step 2.
 3. **Hostinger and Cloudflare**: both web apps, domains, environment variables. See `docs/deploy.md` steps 3 to 5.
-4. **Seed emails**: which addresses should be the first ZMMC admins (`SEED_ADMIN_EMAILS`), and one farm user email per trial farm for the sign in test (`SEED_FARM_USERS`).
+4. **Farm user emails**: one email per trial farm (Berkshire Broilers, Hampton Estate) for the farm owner accounts (`SEED_FARM_USERS`).
 
 ## Decisions needed from Harry
 

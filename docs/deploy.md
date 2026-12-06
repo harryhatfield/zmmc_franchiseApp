@@ -85,7 +85,10 @@ DATABASE_URL_UNPOOLED="<neon direct url>" npm run db:migrate
 Seed once per environment (creates the trial farms and admin users; safe to re-run):
 
 ```bash
-DATABASE_URL_UNPOOLED="<neon direct url>" SEED_ADMIN_EMAILS="a@example.com,b@example.com" npm run db:seed
+DATABASE_URL_UNPOOLED="<neon direct url>" \
+  SEED_ADMIN_EMAILS="harry@thezeromilesmeatcompany.co.uk,maciej@thezeromilesmeatcompany.co.uk" \
+  SEED_OPS_EMAILS="jack@thezeromilesmeatcompany.co.uk" \
+  npm run db:seed
 ```
 
 Where port 5432 is blocked, add `DATABASE_DRIVER=http` to either command to go over HTTPS.

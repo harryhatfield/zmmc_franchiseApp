@@ -8,6 +8,8 @@
  * Reads DATABASE_URL_UNPOOLED (falls back to DATABASE_URL), SEED_ADMIN_EMAILS and,
  * optionally, SEED_FARM_USERS from .env.local or the environment.
  *
+ * SEED_OPS_EMAILS (optional): comma separated, each created as zmmc_ops.
+ *
  * SEED_FARM_USERS format: comma separated `email=Farm Name`, each created as farm_owner.
  *   SEED_FARM_USERS="someone@example.com=Berkshire Broilers,other@example.com=Hampton Estate"
  */
@@ -64,6 +66,15 @@ async function main() {
         .onConflictDoNothing({ target: schema.users.email })
         .returning({ id: schema.users.id });
       console.log(inserted.length ? `Admin created: ${email}` : `User exists: ${email}`);
+    }
+
+    for (const email of splitList(process.env.SEED_OPS_EMAILS).map((e) => e.toLowerCase())) {
+      const inserted = await db
+        .insert(schema.users)
+        .values({ email, role: "zmmc_ops" })
+        .onConflictDoNothing({ target: schema.users.email })
+        .returning({ id: schema.users.id });
+      console.log(inserted.length ? `Ops user created: ${email}` : `User exists: ${email}`);
     }
 
     for (const pair of splitList(process.env.SEED_FARM_USERS)) {

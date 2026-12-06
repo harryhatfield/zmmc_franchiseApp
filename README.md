@@ -32,6 +32,7 @@ Fill in `.env.local`:
 - `EMAIL_FROM`, `EMAIL_REPLY_TO`: as in `.env.example`
 - `RESEND_API_KEY`: leave empty to print emails (including sign in links) to the terminal
 - `SEED_ADMIN_EMAILS`: your email, to create your admin account
+- `SEED_OPS_EMAILS` (optional): emails created as `zmmc_ops`
 - `SEED_FARM_USERS` (optional): `email=Berkshire Broilers` to create a farm owner for testing
 
 Then:

@@ -37,6 +37,7 @@ const schema = z
     EMAIL_REPLY_TO: z.email(),
 
     SEED_ADMIN_EMAILS: optional,
+    SEED_OPS_EMAILS: optional,
 
     XERO_CLIENT_ID: optional,
     XERO_CLIENT_SECRET: optional,
