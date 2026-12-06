@@ -3,7 +3,7 @@ import Link from "next/link";
 import { cardClass, linkClass, primaryButtonClass } from "@/components/ui";
 import { getDb } from "@/db/client";
 import { FARM_STATUS_LABELS } from "@/lib/farm-profile";
-import { listFarmDirectory } from "@/server/data";
+import { activeTicketCounts, listFarmDirectory } from "@/server/data";
 import { canManageAllUsers } from "@/server/permissions";
 import { requireZmmcUser } from "@/server/session";
 import { viewAsFarmAction } from "../actions";
@@ -12,7 +12,9 @@ export const metadata: Metadata = { title: "Farms" };
 
 export default async function AdminPage() {
   const user = await requireZmmcUser();
-  const farms = await listFarmDirectory(getDb(), user);
+  const db = getDb();
+  const farms = await listFarmDirectory(db, user);
+  const openTickets = await activeTicketCounts(db, user);
 
   return (
     <div className="space-y-6">
@@ -48,6 +50,13 @@ export default async function AdminPage() {
                 ? `Waiting for the owner's details (${farm.profileMissing.length} missing)`
                 : `Details complete${farm.town ? ` · ${farm.town}` : ""}`}
             </p>
+            {openTickets.get(farm.id) ? (
+              <p className="mt-1 text-sm">
+                <Link href={`/admin/tickets?farm=${farm.id}`} className={linkClass}>
+                  {openTickets.get(farm.id)} open {openTickets.get(farm.id) === 1 ? "ticket" : "tickets"}
+                </Link>
+              </p>
+            ) : null}
             <form action={viewAsFarmAction} className="mt-3">
               <input type="hidden" name="farmId" value={farm.id} />
               <button type="submit" className="min-h-11 text-base font-medium text-teal underline decoration-gold underline-offset-4">

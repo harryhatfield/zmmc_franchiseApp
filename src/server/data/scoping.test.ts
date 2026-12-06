@@ -138,7 +138,7 @@ describe("farm users cannot read another farm's data", () => {
     await expect(getTicket(db, owner, ticketB)).rejects.toBeInstanceOf(NotFoundError);
     await expect(listFarmTickets(db, owner, farmB)).rejects.toBeInstanceOf(ForbiddenError);
     const queue = await listTicketQueue(db, owner);
-    expect(queue.every((t) => t.farmId === farmA)).toBe(true);
+    expect(queue.every((t) => t.ticket.farmId === farmA)).toBe(true);
     expect(queue).toHaveLength(1);
   });
 });
