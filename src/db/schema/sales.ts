@@ -4,6 +4,7 @@ import { users } from "./auth";
 import { orderStatusEnum, productKindEnum } from "./enums";
 import { farms } from "./farms";
 import { batches, seasons } from "./operations";
+import { slaughterDays } from "./slaughter";
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const createdBy = () =>
@@ -101,6 +102,8 @@ export const packagingDays = pgTable(
       .references(() => seasons.id),
     date: date("date").notNull(),
     batchId: uuid("batch_id").references(() => batches.id),
+    // The slaughter day these birds came from, for fit birds against birds packed.
+    slaughterDayId: uuid("slaughter_day_id").references(() => slaughterDays.id),
     notes: text("notes"),
     createdAt: createdAt(),
     createdBy: createdBy(),

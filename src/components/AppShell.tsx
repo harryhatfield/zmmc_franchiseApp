@@ -4,7 +4,8 @@ import { Roundel, Wordmark } from "@/components/Wordmark";
 import { ROLE_LABELS } from "@/lib/format";
 import type { SessionUser } from "@/server/session";
 
-export type NavItem = { href: string; label: string };
+/** `short` is used on the phone bottom bar, where space is tight. */
+export type NavItem = { href: string; label: string; short?: string };
 
 async function signOutAction() {
   "use server";
@@ -67,14 +68,14 @@ export function AppShell({
 
       {/* Mobile navigation: fixed to the bottom, large touch targets. */}
       <nav aria-label="Main" className="fixed inset-x-0 bottom-0 border-t border-teal/15 bg-white sm:hidden">
-        <ul className="flex">
+        <ul className="flex overflow-x-auto">
           {nav.map((item) => (
-            <li key={item.href} className="flex-1">
+            <li key={item.href} className="min-w-fit flex-1">
               <Link
                 href={item.href}
-                className="flex min-h-14 items-center justify-center px-2 text-sm font-semibold text-teal"
+                className="flex min-h-14 items-center justify-center whitespace-nowrap px-1.5 text-[13px] font-semibold text-teal"
               >
-                {item.label}
+                {item.short ?? item.label}
               </Link>
             </li>
           ))}

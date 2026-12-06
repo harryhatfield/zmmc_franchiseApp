@@ -25,6 +25,7 @@ const daySchema = z.object({
   seasonId: z.uuid({ error: "There is no current season." }),
   date: z.string({ error: "Enter the packaging date." }).refine(isIsoDate, "Enter the packaging date."),
   batchId: z.uuid().optional(),
+  slaughterDayId: z.uuid().optional(),
   notes: z.string().max(2000).optional(),
 });
 

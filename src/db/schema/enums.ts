@@ -17,3 +17,14 @@ export type Role = (typeof roleEnum.enumValues)[number];
 // Packaging day and sales (Phase 1b).
 export const productKindEnum = pgEnum("product_kind", ["whole_packed", "whole_loose", "extra"]);
 export const orderStatusEnum = pgEnum("order_status", ["ordered", "packed", "invoiced", "cancelled"]);
+// Slaughter day. Reasons a bird is unfit for consumption (list to be confirmed by Maciej).
+export const unfitReasonEnum = pgEnum("unfit_reason", [
+  "bruising",
+  "skin_damage",
+  "abscess_infection",
+  "ascites",
+  "broken_bone",
+  "overscald",
+  "dead_on_arrival",
+  "other",
+]);

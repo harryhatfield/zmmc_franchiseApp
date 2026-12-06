@@ -36,6 +36,13 @@
       "when": 1796577368505,
       "tag": "0004_packaging_day",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796579823783,
+      "tag": "0005_slaughter_day",
+      "breakpoints": true
     }
   ]
 }

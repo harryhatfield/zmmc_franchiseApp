@@ -5,7 +5,7 @@ import { cardClass, linkClass } from "@/components/ui";
 import { getDb } from "@/db/client";
 import { todayInLondon } from "@/lib/dates";
 import { formatDateWithDay } from "@/lib/format";
-import { getCurrentSeason, listBatches, listPackagingDays } from "@/server/data";
+import { getCurrentSeason, listBatches, listPackagingDays, slaughterDaysForPackaging } from "@/server/data";
 import { canViewFinancials } from "@/server/permissions";
 import { requireFarmUser } from "@/server/session";
 import { createPackagingDayAction } from "./actions";
@@ -18,6 +18,7 @@ export default async function PackagingPage() {
   const days = await listPackagingDays(db, user, user.farmId);
   const season = await getCurrentSeason(db, user, user.farmId);
   const seasonBatches = season ? await listBatches(db, user, { farmId: user.farmId, seasonId: season.id }) : [];
+  const slaughterDays = season ? await slaughterDaysForPackaging(db, user, season.id, user.farmId) : [];
   const money = canViewFinancials(user, user.farmId);
 
   return (
@@ -66,6 +67,14 @@ export default async function PackagingPage() {
           <ActionForm action={createPackagingDayAction} submitLabel="Add packaging day" pendingLabel="Adding">
             <input type="hidden" name="seasonId" value={season.id} />
             <Field label="Date" name="date" type="date" defaultValue={todayInLondon()} required />
+            {slaughterDays.length ? (
+              <SelectField
+                label="Birds from slaughter on"
+                name="slaughterDayId"
+                hint="The batch is taken from the slaughter day."
+                options={[{ value: "", label: "Not set" }, ...slaughterDays.map((d) => ({ value: d.id, label: formatDateWithDay(d.date) }))]}
+              />
+            ) : null}
             <SelectField
               label="Batch being packed (optional)"
               name="batchId"

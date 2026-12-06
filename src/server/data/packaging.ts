@@ -13,6 +13,7 @@ import {
   packagingWeights,
   products,
   seasons,
+  slaughterDays,
   users,
 } from "@/db/schema";
 import { isIsoDate } from "@/lib/dates";
@@ -30,6 +31,7 @@ import { type Actor, canViewFinancials, canViewSeason, isZmmcRole } from "../per
 import { ForbiddenError, NotFoundError, ValidationError, isUniqueViolation } from "./errors";
 import { invoiceSettingsMissing, listProducts } from "./sales";
 import { resolveFarmScope } from "./scope";
+import { slaughterDayFigures } from "./slaughter";
 import { getSeasonForRecords } from "./seasons";
 
 export type PackagingDay = typeof packagingDays.$inferSelect;
@@ -63,12 +65,20 @@ export async function listPackagingDays(db: Db, actor: Actor, farmId?: string) {
 export async function createPackagingDay(
   db: Db,
   actor: Actor,
-  input: { seasonId: string; date: string; batchId?: string | null; notes?: string | null },
+  input: { seasonId: string; date: string; batchId?: string | null; slaughterDayId?: string | null; notes?: string | null },
 ): Promise<PackagingDay> {
   const season = await getSeasonForRecords(db, actor, input.seasonId, { entity: "packaging_day", action: "farm_data.create" });
   if (!isIsoDate(input.date)) throw new ValidationError("Enter the packaging date.");
-  if (input.batchId) {
-    const [batch] = await db.select({ seasonId: batches.seasonId }).from(batches).where(eq(batches.id, input.batchId));
+  let batchId = input.batchId || null;
+  if (input.slaughterDayId) {
+    const [sd] = await db.select().from(slaughterDays).where(eq(slaughterDays.id, input.slaughterDayId));
+    if (!sd || sd.seasonId !== season.id) throw new ValidationError("Choose a slaughter day from this season.");
+    if (sd.date > input.date) throw new ValidationError("The packaging day can't be before the slaughter day.");
+    // The birds come from the slaughter day's batch.
+    batchId ??= sd.batchId;
+  }
+  if (batchId) {
+    const [batch] = await db.select({ seasonId: batches.seasonId }).from(batches).where(eq(batches.id, batchId));
     if (!batch || batch.seasonId !== season.id) throw new ValidationError("Choose a batch from this season.");
   }
   try {
@@ -78,7 +88,8 @@ export async function createPackagingDay(
         farmId: season.farmId,
         seasonId: season.id,
         date: input.date,
-        batchId: input.batchId || null,
+        batchId,
+        slaughterDayId: input.slaughterDayId || null,
         notes: input.notes?.trim() || null,
         createdBy: actor.userId,
       })
@@ -134,6 +145,8 @@ export async function getPackagingDay(db: Db, actor: Actor, dayId: string, farmI
   const { day, season } = await viewDay(db, actor, dayId, farmId);
   const productList = await listProducts(db, actor, { farmId: day.farmId, includeInactive: true });
   const [batch] = day.batchId ? await db.select().from(batches).where(eq(batches.id, day.batchId)) : [null];
+  const [slaughterDay] = day.slaughterDayId ? await db.select().from(slaughterDays).where(eq(slaughterDays.id, day.slaughterDayId)) : [null];
+  const slaughter = slaughterDay ? { day: slaughterDay, figures: await slaughterDayFigures(db, slaughterDay.id) } : null;
   const orderRows = await db
     .select({ order: orders, customerName: customers.name, invoiceNumber: invoices.number, invoiceTotal: invoices.totalPence, exportedAt: invoices.exportedAt })
     .from(orders)
@@ -155,6 +168,7 @@ export async function getPackagingDay(db: Db, actor: Actor, dayId: string, farmI
     day,
     season,
     batch,
+    slaughter,
     products: productList,
     orders: orderRows.map((o) => ({
       ...o,
