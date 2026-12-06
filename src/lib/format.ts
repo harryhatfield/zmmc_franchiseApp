@@ -40,3 +40,18 @@ export const ROLE_LABELS = {
   farm_owner: "Farm owner",
   farm_staff: "Farm staff",
 } as const;
+
+/** "06/12/2026 14:05" in UK time. */
+export function formatDateTime(value: Date | string): string {
+  const d = typeof value === "string" ? new Date(value) : value;
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/London",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(d);
+  return parts.replace(",", "");
+}

@@ -80,7 +80,12 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
   - So far: deliveries recorded, chicks delivered, actual mortality against the aim, and birds the season is on course for.
   - The owner or ZMMC saves the plan; staff can try numbers. Migration `0003_season_plan` (applied to Neon `dev` and `staging`).
   - Example (2027, first delivery 25/01): at 7%, 17 deliveries, last slaughter w/c 15/11. Finishing by early November allows 16, which needs 673 chicks per delivery or mortality of 5.3% or less.
-- [ ] Support tickets
+- [x] **Support tickets** (Vitest: 152 tests in total; browser walkthrough: 20 of 20 ticket checks)
+  - Farm > Support: raise a ticket (what it is about, how urgent, title, description), follow the replies, reply, and mark it resolved. Replying to a closed ticket reopens it.
+  - Admin > Tickets: the queue across all farms, urgent first, then most recent activity. Filter by status, farm and assignee. The farm directory shows each farm's open tickets.
+  - On a ticket, ZMMC sets the status (open, in progress, waiting on farm, closed) and who has it. Replying to an open ticket marks it in progress and, if nobody has it, assigns it to whoever replied. A farm reply to a ticket waiting on the farm moves it back to ZMMC.
+  - Emails: a new ticket goes to ZMMC ops (admins as well when urgent, or admins only if there is no ops user). A ZMMC reply emails whoever raised it; a farm reply emails the assignee, or ops if nobody has it. Nobody is emailed about their own message.
+  - A farm only ever sees its own tickets (another farm's ticket is a 404). ZMMC opening a ticket is written to `audit_log`.
 - [x] **Admin farm directory** (Vitest: 142 tests in total; browser walkthrough: 22 of 22 admin checks, and the 37 farm checks still pass)
   - Admin > Farms: every farm with its owner, status and whether its details are complete. Each farm's page shows details, people and status.
   - **View as farmer portal**: ZMMC staff (admin and ops) open a farm's portal and see what the farmer sees. A gold banner names the farm and has "Back to admin". Changes are saved under the ZMMC person's name, and each view is written to `audit_log` (`farm.view_as`, plus every read and write as usual).

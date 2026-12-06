@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useActionState } from "react";
+import { startTransition, useActionState, useEffect, useRef } from "react";
 import { hintClass, inputClass, labelClass, primaryButtonClass } from "./ui";
 
 export type FormState = { error?: string; ok?: string };
@@ -14,6 +14,7 @@ export function ActionForm({
   pendingLabel,
   className = "space-y-4",
   submitClassName = primaryButtonClass,
+  resetOnSuccess = false,
 }: {
   action: Action;
   children?: React.ReactNode;
@@ -21,8 +22,14 @@ export function ActionForm({
   pendingLabel?: string;
   className?: string;
   submitClassName?: string;
+  /** Clear the form after a successful save, for example a reply box. */
+  resetOnSuccess?: boolean;
 }) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(action, {});
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (resetOnSuccess && state.ok) formRef.current?.reset();
+  }, [resetOnSuccess, state]);
   // Submit through onSubmit rather than the action prop: React resets a form after an
   // action prop runs, which would wipe what the user typed whenever the server says no.
   function onSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -32,7 +39,7 @@ export function ActionForm({
     startTransition(() => formAction(formData));
   }
   return (
-    <form onSubmit={onSubmit} className={className} noValidate>
+    <form ref={formRef} onSubmit={onSubmit} className={className} noValidate>
       {children}
       {state.error ? (
         <p role="alert" className="rounded-md border border-red-800/30 bg-red-50 px-3 py-2 text-sm text-red-900">
@@ -120,13 +127,32 @@ export function SelectField({
   );
 }
 
-export function TextAreaField({ label, name, defaultValue }: { label: string; name: string; defaultValue?: string }) {
+type TextAreaProps = {
+  label: string;
+  name: string;
+  hint?: string;
+} & Omit<React.TextareaHTMLAttributes<HTMLTextAreaElement>, "name">;
+
+export function TextAreaField({ label, name, hint, id, rows = 3, ...textarea }: TextAreaProps) {
+  const inputId = id ?? name;
   return (
     <div>
-      <label htmlFor={name} className={labelClass}>
+      <label htmlFor={inputId} className={labelClass}>
         {label}
       </label>
-      <textarea id={name} name={name} rows={3} defaultValue={defaultValue} className={inputClass} />
+      <textarea
+        id={inputId}
+        name={name}
+        rows={rows}
+        className={inputClass}
+        aria-describedby={hint ? `${inputId}-hint` : undefined}
+        {...textarea}
+      />
+      {hint ? (
+        <p id={`${inputId}-hint`} className={hintClass}>
+          {hint}
+        </p>
+      ) : null}
     </div>
   );
 }
