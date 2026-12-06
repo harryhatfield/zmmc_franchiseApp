@@ -27,7 +27,9 @@ Fill in `.env.local`:
 - `DATABASE_URL` / `DATABASE_URL_UNPOOLED`: Neon pooled / direct connection strings
 - `DATABASE_DRIVER`: leave empty (node-postgres over TCP). Set `http` only where port 5432 is
   blocked: the app then talks to Neon over HTTPS (port 443)
-- `AWS_*`: Neon object storage credentials for the `uploads` bucket (`neon env pull` writes them)
+- `AWS_*`: Neon object storage credentials for the `uploads` bucket (`neon env pull` writes them).
+  Variables already set in your shell win over `.env.local`: if you have your own
+  `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` exported, unset them before `npm run dev`
 - `AUTH_SECRET`: run `npx auth secret`
 - `EMAIL_FROM`, `EMAIL_REPLY_TO`: as in `.env.example`
 - `RESEND_API_KEY`: leave empty to print emails (including sign in links) to the terminal

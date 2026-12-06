@@ -5,7 +5,8 @@
 - [x] 1. Scaffold: Next.js 16 (App Router, TypeScript strict, Tailwind 4, ESLint), npm, folder structure
 - [x] 2. Env handling: `.env.example`, `src/lib/env.ts` (Zod, validated at server start), `.gitignore`
 - [x] 3. Neon and Drizzle: Neon project `small-rain-76465433` (branch `production`), migration applied (13 tables), seed run (both trial farms, network settings). ZMMC users created: Harry and Maciej (`zmmc_admin`), Jack (`zmmc_ops`, operations manager)
-- [x] 4. Health route `/api/health`: `{"ok":true,"db":"ok"}` against Neon. Also reports object storage
+- [x] 4. Health route `/api/health`: `{"ok":true,"db":"ok","storage":"ok"}` against Neon
+- [x] Neon object storage: private bucket `uploads` on branch `production`, credentials from `neon deploy`. Tested: upload, download, presigned link (200), anonymous read refused (403)
 - [~] 5. Resend and React Email: send wrapper, `MagicLink`, `TicketCreated`, `TicketReply`. **Waiting for Harry to verify `zmmc.co.uk` in Resend**, then a real test email
 - [x] 6. Auth: magic link, invite only (unknown emails see the same screen, no email sent), role and `farmId` in the session, route protection by group. Needs a real database and Resend key for an end to end check
 - [x] 7. Data access layer with farm scoping and audit logging. Vitest proves a farm user cannot read another farm's data (runs against an in-memory Postgres with the real migration)
@@ -17,7 +18,6 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
 
 ## Waiting on Harry
 
-- **Neon CLI sign in, for object storage**: `neon deploy` needs a Neon API key (set `NEON_API_KEY` in the cloud environment's secrets, or run `neon deploy` on your own machine). Until then the `uploads` bucket is not provisioned and `/api/health` shows `"storage":"not_configured"`. The storage code is in place and checks write, read and delete once credentials exist.
 - **Reset the `neondb_owner` password** in Neon: the connection string was shared in chat. Update `.env.local` and Hostinger afterwards.
 
 1. **Neon branches**: the project has a `production` branch (the brief planned `main`). Create `staging` and `dev` branches and give each environment its own connection strings. See `docs/deploy.md` step 1.
@@ -41,9 +41,11 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
 - **ZMMC altering farm data**: `zmmc_ops` and `zmmc_admin` can enter and correct any farm's records and manage its seasons. Closed seasons stay read-only for everyone. Each ZMMC access is written to `audit_log`.
 - **Mortality alert threshold**: 7%, one value for the whole network, stored in `network_settings.mortality_alert_bps` (700). Created by the seed.
 
-- **File uploads**: Neon object storage is on, with one private bucket, `uploads`. No upload code yet. It is wired in when the first feature needs files (for example ticket photos). Files stay private and are served through the app with permission checks, never by public link.
+- **File uploads**: Neon object storage, one private bucket, `uploads`. Client in `src/lib/storage.ts`; no upload screens yet. Keys start with `farms/<farmId>/`. Files stay private and are served through the app with permission checks, never by public link.
 
 ## Notes
+
+- Hostinger needs the four `AWS_*` storage variables from `neon env pull` for each branch. If a machine already has `AWS_ACCESS_KEY_ID` or `AWS_SECRET_ACCESS_KEY` set for something else, those win over `.env.local`: unset them before `npm run dev`.
 
 - Database driver: node-postgres with a pool by default (Neon's recommendation for a long-running Node server such as Hostinger). `DATABASE_DRIVER=http` switches to Neon's HTTPS driver, used to test from the cloud sandbox, which blocks Postgres TCP. The node-postgres path is unit tested but first runs against Neon on Hostinger: confirm with `/api/health` after deploying.
 
