@@ -1,4 +1,5 @@
 import "server-only";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { type Actor, canAccessAdminPanel, canAccessFarmDashboard } from "./permissions";
@@ -26,8 +27,27 @@ export async function requireZmmcUser() {
   return user;
 }
 
-export async function requireFarmUser() {
+/** Cookie holding the farm a ZMMC user is viewing as its farmer portal. */
+export const FARM_VIEW_COOKIE = "zmmc_view_farm";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type FarmPortalUser = SessionUser & {
+  farmId: string;
+  /** True when a ZMMC user is viewing this farm's portal. */
+  viewingAsZmmc: boolean;
+};
+
+/**
+ * A user of the farmer portal: a farm user, or a ZMMC user who chose "view as farmer
+ * portal" for a farm (their actor then carries that farm; every access is still
+ * audited and every change is recorded under their own name).
+ */
+export async function requireFarmUser(): Promise<FarmPortalUser> {
   const user = await requireUser();
-  if (!canAccessFarmDashboard(user)) redirect(homeFor(user));
-  return user as SessionUser & { farmId: string };
+  if (canAccessFarmDashboard(user)) return { ...(user as SessionUser & { farmId: string }), viewingAsZmmc: false };
+  if (canAccessAdminPanel(user)) {
+    const farmId = (await cookies()).get(FARM_VIEW_COOKIE)?.value;
+    if (farmId && UUID.test(farmId)) return { ...user, farmId, viewingAsZmmc: true };
+  }
+  redirect(homeFor(user));
 }

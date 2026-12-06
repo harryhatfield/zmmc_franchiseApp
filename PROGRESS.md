@@ -81,5 +81,11 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
   - The owner or ZMMC saves the plan; staff can try numbers. Migration `0003_season_plan` (applied to Neon `dev` and `staging`).
   - Example (2027, first delivery 25/01): at 7%, 17 deliveries, last slaughter w/c 15/11. Finishing by early November allows 16, which needs 673 chicks per delivery or mortality of 5.3% or less.
 - [ ] Support tickets
-- [ ] Admin farm directory
+- [x] **Admin farm directory** (Vitest: 142 tests in total; browser walkthrough: 22 of 22 admin checks, and the 37 farm checks still pass)
+  - Admin > Farms: every farm with its owner, status and whether its details are complete. Each farm's page shows details, people and status.
+  - **View as farmer portal**: ZMMC staff (admin and ops) open a farm's portal and see what the farmer sees. A gold banner names the farm and has "Back to admin". Changes are saved under the ZMMC person's name, and each view is written to `audit_log` (`farm.view_as`, plus every read and write as usual).
+  - **Add a farm** (zmmc_admin): farm name, owner's email (required), owner's name and territory (optional), and an optional invitation email. The farm starts as Onboarding and the owner's email becomes its contact email.
+  - **Add a person** to a farm (zmmc_admin): owner or staff, with an optional invitation email.
+  - **Status** (zmmc_admin): onboarding, active, paused, left.
+  - **First sign in**: everyone gives their name. The owner must also fill in the farm's contact name, phone, contact email, address, town and postcode (UK postcode checked) before using the portal. Owners can edit these later in Settings; ZMMC can edit them from the farm page.
 - [ ] Library
