@@ -9,6 +9,7 @@ import {
   canInviteUser,
   canManageAllUsers,
   canManageFeeSettings,
+  canManageNetworkSettings,
   canManageSeasons,
   canRaiseTicket,
   canViewFinancials,
@@ -53,8 +54,10 @@ describe("zmmc_admin: everything, every farm, user management, fee settings", ()
   it("sees closed seasons on any farm", () => {
     expect(canViewSeason(admin, closed(FARM_B))).toBe(true);
   });
-  it("manages seasons on any farm", () => {
+  it("manages seasons and alters records on any farm", () => {
     expect(canManageSeasons(admin, FARM_B)).toBe(true);
+    expect(canEnterSeasonRecords(admin, active(FARM_B))).toBe(true);
+    expect(canEnterSeasonRecords(admin, planning(FARM_B))).toBe(true);
   });
   it("works the ticket queue and edits the library", () => {
     expect(canWorkTicketQueue(admin)).toBe(true);
@@ -67,6 +70,11 @@ describe("zmmc_ops: all farms' operational data, tickets, advice, no fee setting
     expect(canAccessFarm(ops, FARM_A)).toBe(true);
     expect(canAccessFarm(ops, FARM_B)).toBe(true);
     expect(canViewSeason(ops, closed(FARM_B))).toBe(true);
+  });
+  it("alters any farm's data: records and seasons", () => {
+    expect(canEnterSeasonRecords(ops, active(FARM_A))).toBe(true);
+    expect(canEnterSeasonRecords(ops, planning(FARM_B))).toBe(true);
+    expect(canManageSeasons(ops, FARM_B)).toBe(true);
   });
   it("reaches the admin panel", () => {
     expect(canAccessAdminPanel(ops)).toBe(true);
@@ -169,15 +177,22 @@ describe("farm_staff: own farm only, current season, records, no money", () => {
   });
 });
 
+describe("network settings (mortality alert threshold)", () => {
+  it("only zmmc_admin can change them", () => {
+    expect(canManageNetworkSettings(admin)).toBe(true);
+    for (const actor of [ops, owner, staff]) expect(canManageNetworkSettings(actor)).toBe(false);
+  });
+});
+
 describe("shared rules", () => {
   it("closed seasons are read-only for every role", () => {
     for (const actor of [admin, ops, owner, staff]) {
       expect(canEnterSeasonRecords(actor, closed())).toBe(false);
     }
   });
-  it("ZMMC staff do not raise tickets or enter farm records", () => {
+  it("ZMMC staff do not raise tickets (they work the queue)", () => {
     expect(canRaiseTicket(admin, FARM_A)).toBe(false);
-    expect(canEnterSeasonRecords(ops, active())).toBe(false);
+    expect(canRaiseTicket(ops, FARM_A)).toBe(false);
   });
   it("a farm user with no farm reaches nothing", () => {
     const orphan: Actor = { userId: "x", role: "farm_owner", farmId: null };

@@ -67,20 +67,22 @@ export function canViewSeason(actor: Actor, season: SeasonRef): boolean {
 }
 
 /**
- * Entering records (batches, mortality, later slaughter and cold chain) against a season.
- * Closed seasons are read-only for everyone. farm_staff only in the active season.
- * ZMMC staff do not enter farm records in Phase 1a (decision pending, see PROGRESS.md).
+ * Entering and correcting records (batches, mortality, later slaughter and cold chain) in a season.
+ * Closed seasons are read-only for everyone.
+ * ZMMC staff (ops and admin) can alter any farm's data. Farm users only their own farm,
+ * and farm_staff only in the active season.
  */
 export function canEnterSeasonRecords(actor: Actor, season: SeasonRef): boolean {
   if (season.status === "closed") return false;
-  if (!isFarmRole(actor.role) || !canAccessFarm(actor, season.farmId)) return false;
+  if (isZmmcRole(actor.role)) return true;
+  if (!canAccessFarm(actor, season.farmId)) return false;
   if (actor.role === "farm_staff") return season.status === "active";
   return true;
 }
 
-/** Creating, opening and closing seasons: the farm owner, or a ZMMC admin. */
+/** Creating, opening and closing seasons: the farm owner, or ZMMC staff (ops and admin). */
 export function canManageSeasons(actor: Actor, farmId: string): boolean {
-  if (actor.role === "zmmc_admin") return true;
+  if (isZmmcRole(actor.role)) return true;
   return actor.role === "farm_owner" && canAccessFarm(actor, farmId);
 }
 
@@ -118,6 +120,11 @@ export function canViewLibrary(actor: Actor): boolean {
 
 export function canEditLibrary(actor: Actor): boolean {
   return isZmmcRole(actor.role);
+}
+
+/** Network settings such as the mortality alert threshold: zmmc_admin only, like fee settings. */
+export function canManageNetworkSettings(actor: Actor): boolean {
+  return actor.role === "zmmc_admin";
 }
 
 /** User management screens and role changes. */
