@@ -12,6 +12,8 @@ export const farms = pgTable("farms", {
   msfRateBps: integer("msf_rate_bps").notNull().default(DEFAULT_FEE_RATES.msfRateBps),
   marketingLevyBps: integer("marketing_levy_bps").notNull().default(DEFAULT_FEE_RATES.marketingLevyBps),
   status: farmStatusEnum("status").notNull().default("onboarding"),
+  // ISO weekday the farm slaughters on: 1 = Monday ... 7 = Sunday. Tuesday by default; set by the farm.
+  slaughterWeekday: integer("slaughter_weekday").notNull().default(2),
   contactName: text("contact_name"),
   contactEmail: text("contact_email"),
   contactPhone: text("contact_phone"),
@@ -25,4 +27,5 @@ export const farms = pgTable("farms", {
 }, (t) => [
   check("farms_msf_rate_range", sql`${t.msfRateBps} between 0 and 10000`),
   check("farms_marketing_levy_range", sql`${t.marketingLevyBps} between 0 and 10000`),
+  check("farms_slaughter_weekday_range", sql`${t.slaughterWeekday} between 1 and 7`),
 ]);

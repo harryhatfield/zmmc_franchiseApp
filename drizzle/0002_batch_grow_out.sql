@@ -1,0 +1,2 @@
+ALTER TABLE "batches" ADD COLUMN "grow_out_weeks" integer NOT NULL;--> statement-breakpoint
+ALTER TABLE "batches" ADD CONSTRAINT "batches_grow_out_weeks_range" CHECK ("batches"."grow_out_weeks" between 1 and 26);

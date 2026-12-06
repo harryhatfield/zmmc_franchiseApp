@@ -87,6 +87,15 @@ export function canManageSeasons(actor: Actor, farmId: string): boolean {
 }
 
 /**
+ * Farm operating settings such as the slaughter weekday: the farm owner, or ZMMC staff.
+ * Not fee settings, which are zmmc_admin only.
+ */
+export function canManageFarmSettings(actor: Actor, farmId: string): boolean {
+  if (isZmmcRole(actor.role)) return true;
+  return actor.role === "farm_owner" && canAccessFarm(actor, farmId);
+}
+
+/**
  * Inviting users. zmmc_admin: anyone, any farm. farm_owner: farm users for their own farm only.
  * zmmc_ops and farm_staff cannot invite.
  */

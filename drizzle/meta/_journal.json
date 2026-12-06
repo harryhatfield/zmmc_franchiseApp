@@ -8,6 +8,20 @@
       "when": 1796553558091,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796563156430,
+      "tag": "0001_broods_and_slaughter_day",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796564241275,
+      "tag": "0002_batch_grow_out",
+      "breakpoints": true
     }
   ]
 }
