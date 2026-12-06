@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { cardClass } from "@/components/ui";
-import { BATCH_STAGE_LABELS, BREED_LABELS, broodSplitDueDate, broodingDay } from "@/lib/flock";
+import { BATCH_STAGE_LABELS, BREED_LABELS, broodLabel, broodSplitDueDate, broodingDay } from "@/lib/flock";
 import { formatCount, formatDate, formatPercent } from "@/lib/format";
 import { DEFAULT_MORTALITY_ALERT_BPS, isOverMortalityThreshold } from "@/lib/mortality";
 import type { BroodSummary } from "@/server/data/broods";
@@ -24,7 +24,7 @@ export function BroodCard({
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="text-lg font-semibold text-ink">
           <Link href={`/broods/${brood.id}`} className="underline decoration-gold underline-offset-4 hover:text-gold-700">
-            Brood {brood.code}
+            {broodLabel(brood.code)}
           </Link>
         </h3>
         <span className="text-sm text-muted">

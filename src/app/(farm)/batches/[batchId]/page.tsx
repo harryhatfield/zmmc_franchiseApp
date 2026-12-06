@@ -4,7 +4,7 @@ import { MortalityEntries, MortalityForm, MortalitySummary } from "@/components/
 import { ActionForm, SelectField, TextAreaField } from "@/components/forms";
 import { cardClass, linkClass } from "@/components/ui";
 import { getDb } from "@/db/client";
-import { BATCH_STAGE_LABELS, BREED_LABELS, GROW_OUT_WEEK_OPTIONS, slaughterDate, targetSlaughterWeekFor } from "@/lib/flock";
+import { BATCH_STAGE_LABELS, BREED_LABELS, GROW_OUT_WEEK_OPTIONS, broodLabel, slaughterDate, targetSlaughterWeekFor } from "@/lib/flock";
 import { todayInLondon } from "@/lib/dates";
 import { formatCount, formatDate, formatDateWithDay } from "@/lib/format";
 import { batchMortality } from "@/lib/mortality";
@@ -40,7 +40,7 @@ export default async function BatchPage({ params }: { params: Promise<{ batchId:
       <div>
         <p className="text-sm">
           <Link href={`/broods/${brood.id}`} className={linkClass}>
-            Brood {brood.code}
+            {broodLabel(brood.code)}
           </Link>
         </p>
         <h1 className="mt-2 font-serif text-3xl font-semibold text-teal">Batch {batch.code}</h1>

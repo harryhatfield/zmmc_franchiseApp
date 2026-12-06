@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { addDays, dayInWeek, daysBetween, isIsoDate, isoWeekday, mondayOf, todayInLondon } from "./dates";
 import {
+  broodLabel,
   DEFAULT_CHICKS_PER_BATCH,
   DEFAULT_CHICKS_PER_BROOD,
   batchNumber,
@@ -110,5 +111,12 @@ describe("codes", () => {
     expect(nextBatchNumbers(2027, [], 2)).toEqual(["0127", "0227"]);
     expect(nextBatchNumbers(2027, ["0127", "0227", "0526"], 2)).toEqual(["0327", "0427"]);
     expect(nextBatchNumbers(2027, ["0927"], 1)).toEqual(["1027"]);
+  });
+});
+
+describe("broodLabel", () => {
+  it("shows the number within the season", () => {
+    expect(broodLabel("2027-01")).toBe("Brood 01");
+    expect(broodLabel("2027-12")).toBe("Brood 12");
   });
 });

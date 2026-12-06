@@ -15,6 +15,7 @@ import {
   broodSplitDueDate,
   broodingDay,
   slaughterDate,
+  broodLabel,
 } from "@/lib/flock";
 import { formatCount, formatDate, formatDateWithDay, formatPercent } from "@/lib/format";
 import { batchMortality } from "@/lib/mortality";
@@ -57,7 +58,7 @@ export default async function BroodPage({ params }: { params: Promise<{ broodId:
             Season {season.name}
           </Link>
         </p>
-        <h1 className="mt-2 font-serif text-3xl font-semibold text-teal">Brood {brood.code}</h1>
+        <h1 className="mt-2 font-serif text-3xl font-semibold text-teal">{broodLabel(brood.code)}</h1>
         <p className="mt-1 text-muted">{BROOD_STATUS_LABELS[brood.status]}</p>
       </div>
 
