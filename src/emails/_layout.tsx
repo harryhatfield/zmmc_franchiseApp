@@ -1,7 +1,13 @@
-import { Body, Container, Head, Hr, Html, Preview, Section, Text } from "@react-email/components";
+import { Body, Container, Head, Hr, Html, Img, Preview, Section, Text } from "@react-email/components";
 import type { ReactNode } from "react";
 
 export const colours = { teal: "#0F1818", gold: "#C9A961", cream: "#F5ECD5", text: "#1F2A2A", muted: "#5B6666" };
+
+/** Absolute address of the email logo; emails cannot use relative links. */
+function logoUrl(): string | null {
+  const base = process.env.NEXT_PUBLIC_APP_URL;
+  return base ? `${base.replace(/\/$/, "")}/brand/roundel-gold-email.png` : null;
+}
 
 export function EmailLayout({ preview, children }: { preview: string; children: ReactNode }) {
   return (
@@ -11,8 +17,11 @@ export function EmailLayout({ preview, children }: { preview: string; children: 
       <Body style={{ backgroundColor: colours.cream, margin: 0, padding: "24px 0", fontFamily: "Inter, Arial, Helvetica, sans-serif" }}>
         <Container style={{ maxWidth: 520, margin: "0 auto", backgroundColor: "#ffffff", borderRadius: 8, overflow: "hidden" }}>
           <Section style={{ backgroundColor: colours.teal, padding: "20px 28px" }}>
+            {logoUrl() ? (
+              <Img src={logoUrl()!} width="49" height="56" alt="" style={{ display: "block", marginBottom: 10 }} />
+            ) : null}
             <Text style={{ margin: 0, color: colours.gold, fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: 22, letterSpacing: 1 }}>
-              The Zero Miles Meat Company
+              The Zero Miles Meat Company®
             </Text>
           </Section>
           <Section style={{ padding: "28px", color: colours.text, fontSize: 16, lineHeight: "24px" }}>{children}</Section>

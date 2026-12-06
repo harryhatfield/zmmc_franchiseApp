@@ -32,7 +32,7 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
 
 ## Decided
 
-- **Branding**: the brand README (1 September 2026) is the reference: deep teal #0F1818, gold #C9A961, cream #F5ECD5, Cormorant Garamond and Inter. The app already uses these. The roundel logo files are still to be added (registered ® versions for anything published).
+- **Branding**: the brand README (1 September 2026) is the reference: deep teal #0F1818, gold #C9A961, cream #F5ECD5, Cormorant Garamond and Inter. The app already uses these. Logo files are in `main` under `public/brand/brand_assets (logos - colours)/`. The app uses web-sized copies in `public/brand/`: the lockup on the sign-in page, the roundel in the header and emails (registered ® versions), and the roundel without ® for the tab and home-screen icons (too small to read the ®). The word mark text carries ®.
 
 - **Neon region**: Frankfurt (`aws-eu-central-1`). London has no object storage.
 

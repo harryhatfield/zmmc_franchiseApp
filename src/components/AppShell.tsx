@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { signOut } from "@/auth";
-import { Wordmark } from "@/components/Wordmark";
+import { Roundel, Wordmark } from "@/components/Wordmark";
 import { ROLE_LABELS } from "@/lib/format";
 import type { SessionUser } from "@/server/session";
 
@@ -26,16 +26,21 @@ export function AppShell({
     <div className="flex min-h-dvh flex-col bg-white">
       <header className="bg-teal text-cream">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3">
-          <Link href="/" className="min-w-0">
-            <Wordmark className="block truncate text-lg sm:text-xl" />
-            <span className="block truncate text-xs text-cream/80">
-              {farmName ?? "ZMMC"} · {ROLE_LABELS[user.role]}
+          <Link href="/" className="flex min-w-0 items-center gap-3">
+            <Roundel />
+            <span className="min-w-0">
+              <Wordmark className="hidden truncate text-xl sm:block" />
+              <span className="block truncate text-base font-medium text-cream sm:hidden">{farmName ?? "ZMMC"}</span>
+              <span className="block truncate text-xs text-cream/80">
+                <span className="hidden sm:inline">{farmName ?? "ZMMC"} · </span>
+                {ROLE_LABELS[user.role]}
+              </span>
             </span>
           </Link>
           <form action={signOutAction}>
             <button
               type="submit"
-              className="min-h-11 rounded-md border border-gold/60 px-3 text-sm font-medium text-cream hover:bg-teal-700"
+              className="min-h-11 shrink-0 whitespace-nowrap rounded-md border border-gold/60 px-3 text-sm font-medium text-cream hover:bg-teal-700"
             >
               Sign out
             </button>
