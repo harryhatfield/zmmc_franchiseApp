@@ -13,7 +13,9 @@ CREATE TABLE "farms" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"name" text NOT NULL,
 	"territory" text,
-	"fee_model" "fee_model",
+	"fee_model" "fee_model" DEFAULT 'msf' NOT NULL,
+	"msf_rate_bps" integer DEFAULT 600 NOT NULL,
+	"marketing_levy_bps" integer DEFAULT 100 NOT NULL,
 	"status" "farm_status" DEFAULT 'onboarding' NOT NULL,
 	"contact_name" text,
 	"contact_email" text,
@@ -23,7 +25,9 @@ CREATE TABLE "farms" (
 	"town" text,
 	"postcode" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	"created_by" text
+	"created_by" text,
+	CONSTRAINT "farms_msf_rate_range" CHECK ("farms"."msf_rate_bps" between 0 and 10000),
+	CONSTRAINT "farms_marketing_levy_range" CHECK ("farms"."marketing_levy_bps" between 0 and 10000)
 );
 --> statement-breakpoint
 CREATE TABLE "accounts" (
@@ -163,6 +167,15 @@ CREATE TABLE "tickets" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
+CREATE TABLE "network_settings" (
+	"id" boolean PRIMARY KEY DEFAULT true NOT NULL,
+	"mortality_alert_bps" integer DEFAULT 700 NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_by" text,
+	CONSTRAINT "network_settings_single_row" CHECK ("network_settings"."id" = true),
+	CONSTRAINT "network_settings_mortality_range" CHECK ("network_settings"."mortality_alert_bps" between 0 and 10000)
+);
+--> statement-breakpoint
 ALTER TABLE "accounts" ADD CONSTRAINT "accounts_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "sessions" ADD CONSTRAINT "sessions_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "users" ADD CONSTRAINT "users_farm_id_farms_id_fk" FOREIGN KEY ("farm_id") REFERENCES "public"."farms"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
@@ -187,6 +200,7 @@ ALTER TABLE "tickets" ADD CONSTRAINT "tickets_farm_id_farms_id_fk" FOREIGN KEY (
 ALTER TABLE "tickets" ADD CONSTRAINT "tickets_raised_by_users_id_fk" FOREIGN KEY ("raised_by") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "tickets" ADD CONSTRAINT "tickets_assigned_to_users_id_fk" FOREIGN KEY ("assigned_to") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "tickets" ADD CONSTRAINT "tickets_created_by_users_id_fk" FOREIGN KEY ("created_by") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "network_settings" ADD CONSTRAINT "network_settings_updated_by_users_id_fk" FOREIGN KEY ("updated_by") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "users_farm_id_idx" ON "users" USING btree ("farm_id");--> statement-breakpoint
 CREATE INDEX "batches_farm_id_idx" ON "batches" USING btree ("farm_id");--> statement-breakpoint
 CREATE INDEX "batches_season_id_idx" ON "batches" USING btree ("season_id");--> statement-breakpoint

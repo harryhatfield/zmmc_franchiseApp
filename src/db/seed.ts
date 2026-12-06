@@ -1,5 +1,6 @@
 /**
- * Seed script: creates the two 2027 trial farms and the first ZMMC admin users.
+ * Seed script: creates the two 2027 trial farms (MSF model: 6% MSF, 1% Marketing Levy)
+ * and the first ZMMC admin users.
  * Safe to run more than once.
  *
  *   npm run db:seed
@@ -14,6 +15,7 @@ import { config } from "dotenv";
 import { Pool } from "@neondatabase/serverless";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/neon-serverless";
+import { DEFAULT_FEE_RATES } from "../lib/fees";
 import * as schema from "./schema";
 
 config({ path: ".env.local", quiet: true });
@@ -46,11 +48,14 @@ async function main() {
       }
       const [created] = await db
         .insert(schema.farms)
-        .values({ name, status: "onboarding" })
+        .values({ name, status: "onboarding", feeModel: "msf", ...DEFAULT_FEE_RATES })
         .returning({ id: schema.farms.id });
       farmIds.set(name, created.id);
       console.log(`Farm created: ${name}`);
     }
+
+    await db.insert(schema.networkSettings).values({}).onConflictDoNothing();
+    console.log("Network settings present (mortality alert 7% unless changed).");
 
     const adminEmails = splitList(process.env.SEED_ADMIN_EMAILS).map((e) => e.toLowerCase());
     if (adminEmails.length === 0) console.warn("SEED_ADMIN_EMAILS is empty, no admin users created.");

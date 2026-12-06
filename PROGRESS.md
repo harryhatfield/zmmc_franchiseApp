@@ -13,7 +13,7 @@
 - [~] 9. Deploy: `docs/deploy.md` and `docs/cloudflare.md` written. **Waiting for Harry** to set up Hostinger, Neon, Resend and Cloudflare
 - [x] 10. README
 
-Tests: 54 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Playwright checks (login page, signed out redirects, validation, on mobile and desktop).
+Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Playwright checks (login page, signed out redirects, validation, on mobile and desktop).
 
 ## Waiting on Harry
 
@@ -24,12 +24,18 @@ Tests: 54 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
 
 ## Decisions needed from Harry
 
-1. **Fee model per farm**: is each trial farm `msf` or `set_fee`? Stored as empty for now.
+1. **Fee base**: which figure do the 6% MSF and 1% Marketing Levy apply to (for example gross sales excluding VAT)? Needed for fee statements, not for Phase 1a.
 2. **Farm status values**: I used `onboarding`, `active`, `paused`, `left`. Confirm or replace.
 3. **zmmc_ops and money**: can ops see prices, P&L and invoices? Currently no (section 6 says operational data only).
-4. **ZMMC entering farm records**: can ZMMC staff enter or correct mortality and batch records for a farm? Currently no, they read only.
-5. **Owners inviting owners**: can a farm owner invite another `farm_owner` for their farm, or only `farm_staff`? Currently both.
-6. **Mortality alert threshold (default 7%)**: network wide setting, or per farm? It needs a settings table in Phase 1a features.
+4. **Owners inviting owners**: can a farm owner invite another `farm_owner` for their farm, or only `farm_staff`? Currently both.
+5. **Who changes the mortality threshold**: I made it `zmmc_admin` only, like fee settings. Should `zmmc_ops` be able to change it too?
+
+## Decided
+
+- **Fees**: 6% Management Service Fee (MSF) and 1% Marketing Levy. Both trial farms are on the `msf` model. Rates are stored per farm in basis points (`msf_rate_bps` 600, `marketing_levy_bps` 100), defaulting to these, editable by `zmmc_admin` only.
+- **ZMMC altering farm data**: `zmmc_ops` and `zmmc_admin` can enter and correct any farm's records and manage its seasons. Closed seasons stay read-only for everyone. Each ZMMC access is written to `audit_log`.
+
+- **Mortality alert threshold**: 7%, one value for the whole network, stored in `network_settings.mortality_alert_bps` (700). Created by the seed.
 
 ## Notes
 

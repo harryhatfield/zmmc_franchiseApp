@@ -1,5 +1,5 @@
 {
-  "id": "c107e7a3-e2ca-458d-97e8-c557682c24e7",
+  "id": "974ebb43-5257-4c8c-8151-e76e4e18a9e3",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -32,7 +32,22 @@
           "type": "fee_model",
           "typeSchema": "public",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true,
+          "default": "'msf'"
+        },
+        "msf_rate_bps": {
+          "name": "msf_rate_bps",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 600
+        },
+        "marketing_levy_bps": {
+          "name": "marketing_levy_bps",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 100
         },
         "status": {
           "name": "status",
@@ -103,7 +118,16 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "farms_msf_rate_range": {
+          "name": "farms_msf_rate_range",
+          "value": "\"farms\".\"msf_rate_bps\" between 0 and 10000"
+        },
+        "farms_marketing_levy_range": {
+          "name": "farms_marketing_levy_range",
+          "value": "\"farms\".\"marketing_levy_bps\" between 0 and 10000"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.accounts": {
@@ -1453,6 +1477,69 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.network_settings": {
+      "name": "network_settings",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "boolean",
+          "primaryKey": true,
+          "notNull": true,
+          "default": true
+        },
+        "mortality_alert_bps": {
+          "name": "mortality_alert_bps",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 700
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "network_settings_updated_by_users_id_fk": {
+          "name": "network_settings_updated_by_users_id_fk",
+          "tableFrom": "network_settings",
+          "tableTo": "users",
+          "columnsFrom": [
+            "updated_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "network_settings_single_row": {
+          "name": "network_settings_single_row",
+          "value": "\"network_settings\".\"id\" = true"
+        },
+        "network_settings_mortality_range": {
+          "name": "network_settings_mortality_range",
+          "value": "\"network_settings\".\"mortality_alert_bps\" between 0 and 10000"
+        }
+      },
       "isRLSEnabled": false
     }
   },
