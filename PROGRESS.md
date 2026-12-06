@@ -93,4 +93,14 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
   - **Add a person** to a farm (zmmc_admin): owner or staff, with an optional invitation email.
   - **Status** (zmmc_admin): onboarding, active, paused, left.
   - **First sign in**: everyone gives their name. The owner must also fill in the farm's contact name, phone, contact email, address, town and postcode (UK postcode checked) before using the portal. Owners can edit these later in Settings; ZMMC can edit them from the farm page.
+- [x] **Packaging day** (Vitest: 168 tests in total; browser walkthrough: 24 of 24 checks). Migration `0004_packaging_day`.
+  - **Price list** (owner): whole chicken packed and loose, plus extras (necks, feet...), each in £/kg. **Customers** (owner) with their Xero contact name, address and, if different, their own prices.
+  - **Invoice settings** (owner): number prefix and next number, Xero sales account code, payment terms.
+  - **Orders** are taken ahead for a packaging day: birds packed, birds loose, and ticked extras (optional rough kg). Staff can add orders; they never see prices.
+  - **Weighing**: on each order, pick packed, loose or an extra and type each weight; running count, total and average against what was ordered. Weights are kept on the phone until the server confirms them, so no signal loses nothing (sent to `/api/packaging/weights`, ids made on the phone so a resend is stored once). A slipped decimal (outside 0.5 to 8 kg a bird) is refused.
+  - Weights are food safety records: a wrong one is removed with a reason and kept in the record, never deleted.
+  - **Day figures**: birds, total kg, average, range, per product.
+  - **Invoices** (owner): one button invoices every packed order: kg times £/kg (customer price first, then the farm's), one line per product, zero-rated. A draft can be undone until it is exported.
+  - **Xero**: one CSV per day in Xero's sales invoice import format (`docs/xero-csv.md`). **Delivery note** per order, printable, no prices.
+  - Next: slaughter day (bird by bird, unfit birds, cold chain and fridge temperatures) feeding the packaging day.
 - [ ] Library
