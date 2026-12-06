@@ -1,0 +1,13 @@
+import { AppShell } from "@/components/AppShell";
+import { requireZmmcUser } from "@/server/session";
+
+const NAV = [{ href: "/admin", label: "Overview" }];
+
+export default async function AdminLayout({ children }: { children: React.ReactNode }) {
+  const user = await requireZmmcUser();
+  return (
+    <AppShell user={user} nav={NAV}>
+      {children}
+    </AppShell>
+  );
+}

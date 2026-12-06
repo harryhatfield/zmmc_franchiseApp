@@ -1,0 +1,95 @@
+import Link from "next/link";
+import { signOut } from "@/auth";
+import { Wordmark } from "@/components/Wordmark";
+import { ROLE_LABELS } from "@/lib/format";
+import type { SessionUser } from "@/server/session";
+
+export type NavItem = { href: string; label: string };
+
+async function signOutAction() {
+  "use server";
+  await signOut({ redirectTo: "/login" });
+}
+
+export function AppShell({
+  user,
+  farmName,
+  nav,
+  children,
+}: {
+  user: SessionUser;
+  farmName?: string | null;
+  nav: NavItem[];
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex min-h-dvh flex-col bg-white">
+      <header className="bg-teal text-cream">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3">
+          <Link href="/" className="min-w-0">
+            <Wordmark className="block truncate text-lg sm:text-xl" />
+            <span className="block truncate text-xs text-cream/80">
+              {farmName ?? "ZMMC"} · {ROLE_LABELS[user.role]}
+            </span>
+          </Link>
+          <form action={signOutAction}>
+            <button
+              type="submit"
+              className="min-h-11 rounded-md border border-gold/60 px-3 text-sm font-medium text-cream hover:bg-teal-700"
+            >
+              Sign out
+            </button>
+          </form>
+        </div>
+        <nav aria-label="Main" className="hidden border-t border-white/10 sm:block">
+          <ul className="mx-auto flex max-w-5xl gap-1 px-4">
+            {nav.map((item) => (
+              <li key={item.href}>
+                <Link href={item.href} className="inline-block px-3 py-3 text-sm font-medium text-cream hover:text-gold">
+                  {item.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </header>
+
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 pb-24 sm:pb-6">{children}</main>
+
+      {/* Mobile navigation: fixed to the bottom, large touch targets. */}
+      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 border-t border-teal/15 bg-white sm:hidden">
+        <ul className="flex">
+          {nav.map((item) => (
+            <li key={item.href} className="flex-1">
+              <Link
+                href={item.href}
+                className="flex min-h-14 items-center justify-center px-2 text-sm font-semibold text-teal"
+              >
+                {item.label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    </div>
+  );
+}
+
+export function SignedInAs({ user, farmName }: { user: SessionUser; farmName?: string | null }) {
+  return (
+    <dl className="grid gap-3 rounded-lg border border-teal/15 bg-cream-50 p-4 text-sm sm:grid-cols-3">
+      <div>
+        <dt className="text-muted">Signed in as</dt>
+        <dd className="font-medium break-all text-ink">{user.email}</dd>
+      </div>
+      <div>
+        <dt className="text-muted">Role</dt>
+        <dd className="font-medium text-ink">{ROLE_LABELS[user.role]}</dd>
+      </div>
+      <div>
+        <dt className="text-muted">Farm</dt>
+        <dd className="font-medium text-ink">{farmName ?? "All farms (ZMMC)"}</dd>
+      </div>
+    </dl>
+  );
+}
