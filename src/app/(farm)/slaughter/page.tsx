@@ -6,7 +6,7 @@ import { getDb } from "@/db/client";
 import { todayInLondon } from "@/lib/dates";
 import { formatDateWithDay } from "@/lib/format";
 import { comingWeeks, getCurrentSeason, listBatches, listSlaughterDays } from "@/server/data";
-import { WeekTable } from "@/components/orders/WeekTable";
+import { ComingWeeks } from "@/components/orders/ComingWeeks";
 import { requireFarmUser } from "@/server/session";
 import { createSlaughterDayAction } from "./actions";
 
@@ -36,7 +36,7 @@ export default async function SlaughterPage() {
             Customer orders
           </Link>
         </div>
-        <WeekTable weeks={weeks} compact />
+        <ComingWeeks data={weeks} compact />
       </section>
 
       {days.length === 0 ? (

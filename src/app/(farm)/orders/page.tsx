@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ActionForm } from "@/components/forms";
 import { OrderFields } from "@/components/packaging/OrderFields";
 import { PlanFields } from "@/components/orders/PlanFields";
-import { WeekTable } from "@/components/orders/WeekTable";
+import { ComingWeeks } from "@/components/orders/ComingWeeks";
 import { cardClass, linkClass } from "@/components/ui";
 import { getDb } from "@/db/client";
 import { todayInLondon } from "@/lib/dates";
@@ -44,7 +44,7 @@ export default async function OrdersPage() {
         <h2 id="coming" className="font-serif text-2xl font-semibold text-teal">
           Birds on order, coming weeks
         </h2>
-        <WeekTable weeks={weeks} />
+        <ComingWeeks data={weeks} />
       </section>
 
       <section aria-labelledby="plans" className="space-y-3">

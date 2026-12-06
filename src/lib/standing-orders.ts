@@ -45,3 +45,8 @@ export function isFinished(plan: Plan, today: string): boolean {
   if (plan.frequency === "once") return mondayOf(plan.startDate) < week;
   return Boolean(plan.endDate && mondayOf(plan.endDate) < week);
 }
+
+/** Of the given weeks (Mondays, in order), the first `count` the plan is due in. */
+export function dueWeeksIn(plan: Plan, weeks: readonly string[], count: number): string[] {
+  return weeks.filter((w) => isDueInWeek(plan, w)).slice(0, count);
+}
