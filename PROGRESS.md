@@ -11,16 +11,15 @@
 - [x] 6. Auth: magic link, invite only (unknown emails see the same screen, no email sent), role and `farmId` in the session, route protection by group. Needs a real database and Resend key for an end to end check
 - [x] 7. Data access layer with farm scoping and audit logging. Vitest proves a farm user cannot read another farm's data (runs against an in-memory Postgres with the real migration)
 - [x] 8. App shell: branded header, mobile bottom navigation, sign out, dashboard and admin pages showing user, role and farm
-- [~] 9. Deploy: `docs/deploy.md` and `docs/cloudflare.md` written. Neon `staging` and `dev` branches created from `main` (no expiry). Hostinger web app `staging.zmmc.co.uk` created, deploying from the `staging` branch with auto-deploy on push, all staging environment variables set (Neon `staging` branch, its own Resend key "zmmc-staging (Hostinger)", its own `AUTH_SECRET`). First build failed because Hostinger's build sandbox blocks loopback TCP; fixed with `experimental.turbopackPluginRuntimeStrategy: "workerThreads"`. **Waiting for Harry**: Cloudflare record for `staging`, then the production web app
+- [~] 9. Deploy: `docs/deploy.md` and `docs/cloudflare.md` written. Neon `staging` and `dev` branches created from `main` (no expiry). **Staging live and verified (06/12/2026)**: `https://staging.zmmc.co.uk/api/health` returns `{"ok":true,"env":"staging","db":"ok","storage":"ok"}` through Cloudflare (Proxied, Full (strict), Always Use HTTPS), and Harry signed in by magic link and landed in admin. Hostinger deploys the `staging` branch on push, using the Neon `staging` branch and its own Resend key ("zmmc-staging v2 (Hostinger)"). **Still open**: farm user sign-in check on staging, then production (`app.zmmc.co.uk`), planned for mid January
 - [x] 10. README
 
 Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Playwright checks (login page, signed out redirects, validation, on mobile and desktop).
 
 ## Waiting on Harry
 
-1. **Cloudflare record for staging**: add the DNS record Hostinger shows for `staging.zmmc.co.uk`, DNS only (grey cloud) until Hostinger's SSL is active, then Proxied with Full (strict). See `docs/cloudflare.md`.
-2. **Production web app**: once staging is checked, merge `staging` into `main`; then the production Hostinger app for `app.zmmc.co.uk` (I can create it the same way, with its own Resend key and the Neon `main` credentials).
-3. **Hampton Estate's own email**: it uses info+surrey@berkshirebroilers.co.uk for now. Change it when Hampton has an address.
+1. **Production web app**: once staging is checked, merge `staging` into `main`; then the production Hostinger app for `app.zmmc.co.uk` (I can create it the same way, with its own Resend key and the Neon `main` credentials).
+2. **Hampton Estate's own email**: it uses info+surrey@berkshirebroilers.co.uk for now. Change it when Hampton has an address.
 
 ## Decisions needed from Harry
 
