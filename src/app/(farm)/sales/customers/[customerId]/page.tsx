@@ -5,7 +5,9 @@ import { CustomerFields } from "@/components/packaging/CustomerFields";
 import { cardClass, linkClass } from "@/components/ui";
 import { getDb } from "@/db/client";
 import { formatPence } from "@/lib/format";
-import { getCustomer, listProducts } from "@/server/data";
+import { getCustomer, listProducts, listStandingOrders } from "@/server/data";
+import { describeOrder } from "@/lib/order-text";
+import { FREQUENCY_LABELS } from "@/lib/standing-orders";
 import { orNotFound, routeId } from "@/server/pages";
 import { saveCustomerPricesAction, updateCustomerAction } from "../../actions";
 import { requireMoneyUser } from "../../owner";
@@ -27,6 +29,7 @@ export default async function CustomerPage({
   const db = getDb();
   const { customer, prices } = await orNotFound(getCustomer(db, user, customerId));
   const products = await listProducts(db, user, { farmId: user.farmId, includeInactive: true });
+  const plans = await listStandingOrders(db, user, { farmId: user.farmId, customerId: customer.id });
 
   return (
     <div className="space-y-6">
@@ -44,6 +47,30 @@ export default async function CustomerPage({
           Customer added. Set their own prices below if they differ from the farm price list.
         </p>
       ) : null}
+
+      <section aria-labelledby="set-orders" className={cardClass}>
+        <h2 id="set-orders" className="mb-2 font-serif text-2xl font-semibold text-teal">
+          Set orders
+        </h2>
+        {plans.length ? (
+          <ul className="mb-2 space-y-1">
+            {plans.map((p) => (
+              <li key={p.plan.id}>
+                <Link href={`/orders/${p.plan.id}`} className={linkClass}>
+                  {FREQUENCY_LABELS[p.plan.frequency]}
+                </Link>
+                : {describeOrder(p.items)}
+                {p.plan.stoppedAt ? " (stopped)" : ""}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mb-2 text-muted">None.</p>
+        )}
+        <Link href="/orders#new-plan" className={`${linkClass} text-sm`}>
+          Set an order
+        </Link>
+      </section>
 
       <section aria-labelledby="prices" className={cardClass}>
         <h2 id="prices" className="mb-1 font-serif text-2xl font-semibold text-teal">

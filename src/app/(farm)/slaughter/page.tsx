@@ -5,7 +5,8 @@ import { cardClass, linkClass } from "@/components/ui";
 import { getDb } from "@/db/client";
 import { todayInLondon } from "@/lib/dates";
 import { formatDateWithDay } from "@/lib/format";
-import { getCurrentSeason, listBatches, listSlaughterDays } from "@/server/data";
+import { comingWeeks, getCurrentSeason, listBatches, listSlaughterDays } from "@/server/data";
+import { WeekTable } from "@/components/orders/WeekTable";
 import { requireFarmUser } from "@/server/session";
 import { createSlaughterDayAction } from "./actions";
 
@@ -16,6 +17,7 @@ export default async function SlaughterPage() {
   const db = getDb();
   const days = await listSlaughterDays(db, user, user.farmId);
   const season = await getCurrentSeason(db, user, user.farmId);
+  const weeks = await comingWeeks(db, user, { farmId: user.farmId, weeks: 2 });
   const seasonBatches = season ? await listBatches(db, user, { farmId: user.farmId, seasonId: season.id }) : [];
 
   return (
@@ -24,6 +26,18 @@ export default async function SlaughterPage() {
         <h1 className="font-serif text-3xl font-semibold text-teal">Slaughter</h1>
         <p className="mt-1 text-muted">Each bird as it is slaughtered, any unfit for consumption, and the cold chain: birds into the fridge and its temperature.</p>
       </div>
+
+      <section aria-labelledby="on-order" className="space-y-2">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 id="on-order" className="font-serif text-2xl font-semibold text-teal">
+            Birds on order
+          </h2>
+          <Link href="/orders" className={`${linkClass} text-sm`}>
+            Customer orders
+          </Link>
+        </div>
+        <WeekTable weeks={weeks} compact />
+      </section>
 
       {days.length === 0 ? (
         <p className="text-muted">No slaughter days yet.</p>

@@ -8,11 +8,11 @@ import { cardClass, linkClass, primaryButtonClass } from "@/components/ui";
 import { getDb } from "@/db/client";
 import { formatDateWithDay, formatPence } from "@/lib/format";
 import { gramsToKg, isWholeBird } from "@/lib/packaging";
-import { getInvoiceSettings, getPackagingDay, invoiceSettingsMissing, listCustomerNames } from "@/server/data";
+import { getInvoiceSettings, getPackagingDay, invoiceSettingsMissing, listCustomerNames, plannedOrdersWaiting } from "@/server/data";
 import { orNotFound, routeId } from "@/server/pages";
 import { canViewFinancials } from "@/server/permissions";
 import { requireFarmUser } from "@/server/session";
-import { createInvoicesAction, createOrderAction } from "../actions";
+import { addPlannedOrdersAction, createInvoicesAction, createOrderAction } from "../actions";
 
 export const metadata: Metadata = { title: "Packaging day" };
 
@@ -21,11 +21,13 @@ export default async function PackagingDayPage({
   searchParams,
 }: {
   params: Promise<{ dayId: string }>;
-  searchParams: Promise<{ invoiced?: string }>;
+  searchParams: Promise<{ invoiced?: string; planned?: string }>;
 }) {
   const user = await requireFarmUser();
   const dayId = routeId((await params).dayId);
-  const invoicedNow = Number((await searchParams).invoiced);
+  const query = await searchParams;
+  const invoicedNow = Number(query.invoiced);
+  const plannedNow = query.planned === undefined ? null : Number(query.planned);
   const db = getDb();
   const data = await orNotFound(getPackagingDay(db, user, dayId, user.farmId));
   const { day, season, batch, summary } = data;
@@ -34,6 +36,7 @@ export default async function PackagingDayPage({
   const settings = money ? await getInvoiceSettings(db, user, user.farmId) : null;
   const missing = settings ? invoiceSettingsMissing(settings) : [];
   const open = season.status !== "closed";
+  const waiting = open ? await plannedOrdersWaiting(db, day.farmId, day.date) : 0;
   const live = data.orders.filter((o) => o.order.status !== "cancelled");
   const packedCount = live.filter((o) => o.order.status === "packed").length;
   const invoiced = live.filter((o) => o.invoiceNumber);
@@ -81,6 +84,28 @@ export default async function PackagingDayPage({
         <h2 id="orders" className="font-serif text-2xl font-semibold text-teal">
           Orders
         </h2>
+        {plannedNow !== null ? (
+          <p role="status" className="rounded-md bg-teal/10 px-3 py-2 font-semibold text-teal">
+            {plannedNow === 0
+              ? "No set customer orders were due this week."
+              : `${plannedNow} set customer ${plannedNow === 1 ? "order" : "orders"} added for this week.`}
+          </p>
+        ) : null}
+        {waiting > 0 ? (
+          <div className="rounded-md border border-gold bg-cream-50 p-3">
+            <p className="mb-2">
+              {waiting} set customer {waiting === 1 ? "order is" : "orders are"} due this week and not on this day yet.
+            </p>
+            <ActionForm action={addPlannedOrdersAction} submitLabel={`Add ${waiting === 1 ? "it" : `all ${waiting}`}`} pendingLabel="Adding">
+              <input type="hidden" name="packagingDayId" value={day.id} />
+            </ActionForm>
+          </div>
+        ) : null}
+        <p className="text-sm">
+          <Link href="/orders" className={linkClass}>
+            Set customer orders
+          </Link>
+        </p>
         {data.orders.length === 0 ? <p className="text-muted">No orders yet. Add the first one below.</p> : null}
         <ul className="space-y-3">
           {data.orders.map((o) => (
@@ -89,7 +114,10 @@ export default async function PackagingDayPage({
                 <Link href={`/packaging/${day.id}/orders/${o.order.id}`} className={`${linkClass} text-lg`}>
                   {o.customerName}
                 </Link>
-                <OrderStatusBadge status={o.order.status} />
+                <span className="flex items-center gap-2">
+                  {o.order.standingOrderId ? <span className="text-xs text-muted">Set order</span> : null}
+                  <OrderStatusBadge status={o.order.status} />
+                </span>
               </div>
               <ul className="mt-2 space-y-0.5 text-sm text-muted">
                 {data.products

@@ -182,7 +182,7 @@ export async function getPackagingDay(db: Db, actor: Actor, dayId: string, farmI
 
 export type OrderItemInput = { productId: string; requestedBirds?: number | null; requestedGrams?: number | null };
 
-async function checkItems(db: Db, farmId: string, items: OrderItemInput[]) {
+export async function checkItems(db: Db, farmId: string, items: OrderItemInput[]) {
   const farmProducts = await db.select().from(products).where(eq(products.farmId, farmId));
   const clean = items
     .map((i) => {
@@ -495,4 +495,9 @@ export async function exportDayToXero(db: Db, actor: Actor, dayId: string, opts:
       .where(and(inArray(invoices.id, ids), sql`${invoices.exportedAt} is null`));
   }
   return { day, invoices: list, accountCode: farm.xeroSalesAccountCode ?? "" };
+}
+
+/** Write access to a packaging day, for other data modules. */
+export async function getPackagingDayForEdit(db: Db, actor: Actor, dayId: string) {
+  return editDay(db, actor, dayId);
 }

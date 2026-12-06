@@ -111,4 +111,10 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
   - **Finish slaughter** stops new birds (can be reopened) and can mark the batch processed. Fridge readings carry on.
   - **Packaging day** links to its slaughter day (taking its batch) and shows slaughtered, unfit and fit birds against birds weighed.
   - To confirm with Maciej: the list of unfit reasons.
+- [x] **Set customer orders** (Vitest: 188 tests in total; browser walkthrough: 15 of 15 checks). Migration `0006_standing_orders`.
+  - Per customer, set ahead of the slaughter day: **every week**, **every two weeks** (fortnightly, from the first week) or **one-off**. Birds packed, birds loose, extras, reference and notes, a first week and an optional last week.
+  - A plan is due in a week (Monday to Sunday). When a packaging day is added, the plans due that week become orders on it, once a week however many packaging days there are. A plan set after the day was added can be pulled in with one button.
+  - **Birds on order, coming weeks** (Customer orders page, and the next two weeks on the Slaughter page): packed and loose per week, from orders already on packaging days plus plans still to come.
+  - Changing a plan affects weeks not yet made. To skip one week, cancel that week's order; that week stays cancelled. **Stop** ends a plan (it can be started again).
+  - Staff can set orders (no prices). The customer page shows each customer's set orders.
 - [ ] Library: **deferred** (Harry, 06/12/2026). Not part of the January 2027 launch; to be built for the pre-2028 roll out. The `library_documents` table stays in the schema, unused.

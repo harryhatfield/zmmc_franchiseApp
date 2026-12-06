@@ -28,3 +28,6 @@ export const unfitReasonEnum = pgEnum("unfit_reason", [
   "dead_on_arrival",
   "other",
 ]);
+
+/** How often a customer's planned order repeats: a one-off, every week, or every two weeks. */
+export const orderFrequencyEnum = pgEnum("order_frequency", ["once", "weekly", "fortnightly"]);

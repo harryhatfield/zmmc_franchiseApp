@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { boolean, check, date, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { users } from "./auth";
-import { orderStatusEnum, productKindEnum } from "./enums";
+import { orderFrequencyEnum, orderStatusEnum, productKindEnum } from "./enums";
 import { farms } from "./farms";
 import { batches, seasons } from "./operations";
 import { slaughterDays } from "./slaughter";
@@ -131,6 +131,8 @@ export const orders = pgTable(
     reference: text("reference"),
     notes: text("notes"),
     status: orderStatusEnum("status").notNull().default("ordered"),
+    // Set when the order was made from a customer's planned order.
+    standingOrderId: uuid("standing_order_id").references(() => standingOrders.id),
     packedAt: timestamp("packed_at", { withTimezone: true }),
     packedBy: text("packed_by").references(() => users.id),
     createdAt: createdAt(),
@@ -140,6 +142,61 @@ export const orders = pgTable(
     index("orders_farm_id_idx").on(t.farmId),
     index("orders_packaging_day_id_idx").on(t.packagingDayId),
     index("orders_customer_id_idx").on(t.customerId),
+    index("orders_standing_order_id_idx").on(t.standingOrderId),
+  ],
+);
+
+/**
+ * A customer's planned order, taken ahead of the slaughter day: a one-off for a given week, or
+ * repeating every week or every two weeks from a start date (until an optional end date). When a
+ * packaging day is set up, the plans due that week become orders on it.
+ */
+export const standingOrders = pgTable(
+  "standing_orders",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    farmId: farmId(),
+    customerId: uuid("customer_id")
+      .notNull()
+      .references(() => customers.id),
+    frequency: orderFrequencyEnum("frequency").notNull(),
+    // The first week it is wanted (for a one-off, the week it is wanted).
+    startDate: date("start_date").notNull(),
+    // The last week it is wanted, if it stops.
+    endDate: date("end_date"),
+    reference: text("reference"),
+    notes: text("notes"),
+    stoppedAt: timestamp("stopped_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    createdBy: createdBy(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }),
+    updatedBy: text("updated_by").references(() => users.id),
+  },
+  (t) => [
+    index("standing_orders_farm_id_idx").on(t.farmId),
+    index("standing_orders_customer_id_idx").on(t.customerId),
+    check("standing_orders_end_after_start", sql`${t.endDate} is null or ${t.endDate} >= ${t.startDate}`),
+  ],
+);
+
+export const standingOrderItems = pgTable(
+  "standing_order_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    farmId: farmId(),
+    standingOrderId: uuid("standing_order_id")
+      .notNull()
+      .references(() => standingOrders.id, { onDelete: "cascade" }),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id),
+    requestedBirds: integer("requested_birds"),
+    requestedGrams: integer("requested_grams"),
+  },
+  (t) => [
+    uniqueIndex("standing_order_items_order_product_uq").on(t.standingOrderId, t.productId),
+    check("standing_order_items_birds_range", sql`${t.requestedBirds} is null or ${t.requestedBirds} between 0 and 100000`),
+    check("standing_order_items_grams_range", sql`${t.requestedGrams} is null or ${t.requestedGrams} between 0 and 100000000`),
   ],
 );
 
