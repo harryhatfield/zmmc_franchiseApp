@@ -3,3 +3,4 @@ export * from "./farms";
 export * from "./auth";
 export * from "./operations";
 export * from "./support";
+export * from "./settings";
