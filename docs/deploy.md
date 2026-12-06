@@ -9,18 +9,31 @@ Two Hostinger managed Node.js web apps, both building from GitHub on push.
 
 In the growing season, nothing deploys to production Monday to Wednesday.
 
-## 1. Neon (once)
+## 1. Neon
 
-1. Create a Neon project named `zmmc-app`, region **AWS Europe (London)** if offered, otherwise Frankfurt.
-   Services: **Postgres database** on, **Object storage** on with one bucket named `uploads`,
-   visibility **Private**. Functions, AI gateway and Realtime off.
-2. Rename the default branch to `main`. Create branches `staging` and `dev` from it.
-3. For each branch, copy two connection strings:
-   - **Pooled** (host contains `-pooler`) → `DATABASE_URL`
-   - **Direct** (no `-pooler`) → `DATABASE_URL_UNPOOLED`
-4. Turn on point-in-time restore covering at least 7 days.
-5. Note the object storage connection details Neon shows for the `uploads` bucket. The app does not
-   use them yet; they are added to the environment when the first upload feature is built.
+Project `zmmc-app` (`floral-cake-58827842`), region **AWS Europe (Frankfurt)**, `aws-eu-central-1`,
+Postgres 18. Services from `neon.ts`: Postgres and a private bucket `uploads`.
+(London is not offered for Neon object storage; Frankfurt is the nearest region that has it.)
+
+| Neon branch | Used by |
+| --- | --- |
+| `main` | Production |
+| `staging` | Staging (create from `main`) |
+| `dev` | Local development (create from `main`) |
+
+For each branch, with the Neon CLI signed in (`NEON_API_KEY` or `neon login`):
+
+```bash
+neon checkout <branch>
+neon deploy        # provisions the uploads bucket on that branch
+neon env pull      # writes its variables to .env.local
+```
+
+Copy into that environment's Hostinger settings:
+- `DATABASE_URL` (pooled, host contains `-pooler`) and `DATABASE_URL_UNPOOLED` (direct)
+- `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`
+
+Turn on point-in-time restore covering at least 7 days.
 
 ## 2. Resend (once)
 
@@ -88,6 +101,7 @@ Seed once per environment (creates the trial farms and admin users; safe to re-r
 DATABASE_URL_UNPOOLED="<neon direct url>" \
   SEED_ADMIN_EMAILS="harry@thezeromilesmeatcompany.co.uk,maciej@thezeromilesmeatcompany.co.uk" \
   SEED_OPS_EMAILS="jack@thezeromilesmeatcompany.co.uk" \
+  SEED_FARM_USERS="info@berkshirebroilers.co.uk=Berkshire Broilers,info+surrey@berkshirebroilers.co.uk=Hampton Estate" \
   npm run db:seed
 ```
 

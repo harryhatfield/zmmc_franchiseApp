@@ -4,9 +4,9 @@
 
 - [x] 1. Scaffold: Next.js 16 (App Router, TypeScript strict, Tailwind 4, ESLint), npm, folder structure
 - [x] 2. Env handling: `.env.example`, `src/lib/env.ts` (Zod, validated at server start), `.gitignore`
-- [x] 3. Neon and Drizzle: Neon project `small-rain-76465433` (branch `production`), migration applied (13 tables), seed run (both trial farms, network settings). ZMMC users created: Harry and Maciej (`zmmc_admin`), Jack (`zmmc_ops`, operations manager)
+- [x] 3. Neon and Drizzle: project `zmmc-app` (`floral-cake-58827842`), AWS Frankfurt, branch `main`. Migration applied, seed run: both trial farms, network settings, Harry and Maciej (`zmmc_admin`), Jack (`zmmc_ops`), farm owners info@berkshirebroilers.co.uk (Berkshire Broilers) and info+surrey@berkshirebroilers.co.uk (Hampton Estate, temporary)
 - [x] 4. Health route `/api/health`: `{"ok":true,"db":"ok","storage":"ok"}` against Neon
-- [x] Neon object storage: private bucket `uploads` on branch `production`, credentials from `neon deploy`. Tested: upload, download, presigned link (200), anonymous read refused (403)
+- [x] Neon object storage: private bucket `uploads` on branch `main`, credentials from `neon deploy`. Tested: upload, download, presigned link (200), anonymous read refused (403)
 - [x] 5. Resend and React Email: send wrapper, `MagicLink`, `TicketCreated`, `TicketReply`, `TestEmail`. `zmmc.co.uk` verified in Resend (eu-west-1). Real test email sent to Harry through the app wrapper: Resend status `delivered`. `npm run email:test -- <address>` repeats it
 - [x] 6. Auth: magic link, invite only (unknown emails see the same screen, no email sent), role and `farmId` in the session, route protection by group. Needs a real database and Resend key for an end to end check
 - [x] 7. Data access layer with farm scoping and audit logging. Vitest proves a farm user cannot read another farm's data (runs against an in-memory Postgres with the real migration)
@@ -18,16 +18,15 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
 
 ## Waiting on Harry
 
-- **Reset the `neondb_owner` password** in Neon: the connection string was shared in chat. Update `.env.local` and Hostinger afterwards.
+- **Delete the old Ohio project** `FranchiseApp_ZMMC` (`small-rain-76465433`): replaced by Frankfurt, holds only seed data, and its password was shared in chat.
 
-1. **Neon branches**: the project has a `production` branch (the brief planned `main`). Create `staging` and `dev` branches and give each environment its own connection strings. See `docs/deploy.md` step 1.
+1. **Neon branches**: create `staging` and `dev` from `main` (I can do this with the API key). See `docs/deploy.md` step 1.
 2. **Resend key in Hostinger**: add the sending key as `RESEND_API_KEY` in both Hostinger web apps (the cloud session's copy is held by its network proxy, not in any file).
 3. **Hostinger and Cloudflare**: both web apps, domains, environment variables. See `docs/deploy.md` steps 3 to 5.
-4. **Farm user emails**: one email per trial farm (Berkshire Broilers, Hampton Estate) for the farm owner accounts (`SEED_FARM_USERS`).
+4. **Hampton Estate's own email**: it uses info+surrey@berkshirebroilers.co.uk for now. Change it when Hampton has an address.
 
 ## Decisions needed from Harry
 
-- **Neon region**: the project is in AWS US East (Ohio). The brief asked for London, otherwise Frankfurt. Object storage is offered in Frankfurt (`aws-eu-central-1`) but not London. Keep Ohio, or recreate in Frankfurt before real farm data goes in? Recreating now costs nothing; later it means a data move.
 
 1. **Fee base**: which figure do the 6% MSF and 1% Marketing Levy apply to (for example gross sales excluding VAT)? Needed for fee statements, not for Phase 1a.
 2. **Farm status values**: I used `onboarding`, `active`, `paused`, `left`. Confirm or replace.
@@ -36,6 +35,8 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
 5. **Who changes the mortality threshold**: I made it `zmmc_admin` only, like fee settings. Should `zmmc_ops` be able to change it too?
 
 ## Decided
+
+- **Neon region**: Frankfurt (`aws-eu-central-1`). London has no object storage.
 
 - **Fees**: 6% Management Service Fee (MSF) and 1% Marketing Levy. Both trial farms are on the `msf` model. Rates are stored per farm in basis points (`msf_rate_bps` 600, `marketing_levy_bps` 100), defaulting to these, editable by `zmmc_admin` only.
 - **ZMMC altering farm data**: `zmmc_ops` and `zmmc_admin` can enter and correct any farm's records and manage its seasons. Closed seasons stay read-only for everyone. Each ZMMC access is written to `audit_log`.

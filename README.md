@@ -85,7 +85,7 @@ src/emails               React Email templates
 ## Neon
 
 `neon.ts` declares the Neon services (Postgres, private bucket `uploads`). `.neon` (git ignored)
-links the checkout to project `small-rain-76465433`, branch `production`. With the Neon CLI
+links the checkout to project `zmmc-app` (`floral-cake-58827842`, AWS Frankfurt), branch `main`. With the Neon CLI
 signed in, `neon deploy` provisions what `neon.ts` declares and writes the credentials to
 `.env.local`. `GET /api/health` reports `db` and `storage` (`ok`, `error` or `not_configured`).
 
