@@ -22,7 +22,8 @@ export async function requestLoginLink(_prev: LoginState, formData: FormData): P
     redirect("/login/check-email");
   }
 
-  // Sends the magic link, then redirects to /login/check-email.
-  await signIn("resend", { email: parsed.data.email, redirectTo: "/" });
-  return {};
+  // Sends the magic link. Redirect ourselves, so known and unknown emails take the same path
+  // (Auth.js would otherwise bounce through /api/auth/verify-request first).
+  await signIn("resend", { email: parsed.data.email, redirectTo: "/", redirect: false });
+  redirect("/login/check-email");
 }
