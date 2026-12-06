@@ -14,3 +14,6 @@ export const ticketStatusEnum = pgEnum("ticket_status", ["open", "in_progress", 
 export const libraryCategoryEnum = pgEnum("library_category", ["operations_manual", "haccp", "rearing_policy", "other"]);
 
 export type Role = (typeof roleEnum.enumValues)[number];
+// Packaging day and sales (Phase 1b).
+export const productKindEnum = pgEnum("product_kind", ["whole_packed", "whole_loose", "extra"]);
+export const orderStatusEnum = pgEnum("order_status", ["ordered", "packed", "invoiced", "cancelled"]);

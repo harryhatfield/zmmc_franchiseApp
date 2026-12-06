@@ -21,6 +21,11 @@ export const farms = pgTable("farms", {
   addressLine2: text("address_line2"),
   town: text("town"),
   postcode: text("postcode"),
+  // Invoicing (packaging day). Set by the owner before the first invoice.
+  invoicePrefix: text("invoice_prefix"),
+  nextInvoiceNumber: integer("next_invoice_number").notNull().default(1),
+  xeroSalesAccountCode: text("xero_sales_account_code"),
+  paymentTermsDays: integer("payment_terms_days"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   // Nullable: farms created by the seed script have no human author.
   createdBy: text("created_by"),
@@ -28,4 +33,6 @@ export const farms = pgTable("farms", {
   check("farms_msf_rate_range", sql`${t.msfRateBps} between 0 and 10000`),
   check("farms_marketing_levy_range", sql`${t.marketingLevyBps} between 0 and 10000`),
   check("farms_slaughter_weekday_range", sql`${t.slaughterWeekday} between 1 and 7`),
+  check("farms_next_invoice_number_positive", sql`${t.nextInvoiceNumber} > 0`),
+  check("farms_payment_terms_range", sql`${t.paymentTermsDays} is null or ${t.paymentTermsDays} between 0 and 365`),
 ]);
