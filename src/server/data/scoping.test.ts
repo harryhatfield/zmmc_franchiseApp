@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "@/db/connect";
-import { auditLog, batches, farms, mortalityEntries, seasons, tickets, users } from "@/db/schema";
+import { auditLog, batches, broods, farms, mortalityEntries, seasons, tickets, users } from "@/db/schema";
 import { createTestDb } from "@/test/db";
 import type { Actor } from "../permissions";
 import {
@@ -26,6 +26,8 @@ let owner: Actor;
 let staff: Actor;
 let ownerB: Actor;
 let ops: Actor;
+let broodA: string;
+let broodB: string;
 let batchA: string;
 let batchB: string;
 let ticketB: string;
@@ -61,20 +63,31 @@ beforeAll(async () => {
     ])
     .returning();
 
+  const broodRows = await db
+    .insert(broods)
+    .values([
+      { farmId: farmA, seasonId: seasonA2026.id, code: "2026-01", breed: "hubbard_787", chicksDelivered: 660, arrivalDate: "2026-01-26", status: "split", splitDate: "2026-02-09", createdBy: owner.userId },
+      { farmId: farmA, seasonId: seasonA2027.id, code: "2027-01", breed: "hubbard_787", chicksDelivered: 660, arrivalDate: "2027-01-26", status: "split", splitDate: "2027-02-09", createdBy: owner.userId },
+      { farmId: farmB, seasonId: seasonB2027.id, code: "2027-01", breed: "hubbard_757", chicksDelivered: 660, arrivalDate: "2027-01-26", status: "split", splitDate: "2027-02-09", createdBy: ownerB.userId },
+    ])
+    .returning();
+  broodA = broodRows[1].id;
+  broodB = broodRows[2].id;
+
   const inserted = await db
     .insert(batches)
     .values([
-      { farmId: farmA, seasonId: seasonA2026.id, code: "A-2026-01", breed: "hubbard_787", createdBy: owner.userId },
-      { farmId: farmA, seasonId: seasonA2027.id, code: "A-2027-01", breed: "hubbard_787", createdBy: owner.userId },
-      { farmId: farmB, seasonId: seasonB2027.id, code: "B-2027-01", breed: "hubbard_757", createdBy: ownerB.userId },
+      { farmId: farmA, seasonId: seasonA2026.id, broodId: broodRows[0].id, code: "A-2026-01", breed: "hubbard_787", chicksPlaced: 330, createdBy: owner.userId },
+      { farmId: farmA, seasonId: seasonA2027.id, broodId: broodA, code: "A-2027-01", breed: "hubbard_787", chicksPlaced: 330, createdBy: owner.userId },
+      { farmId: farmB, seasonId: seasonB2027.id, broodId: broodB, code: "B-2027-01", breed: "hubbard_757", chicksPlaced: 330, createdBy: ownerB.userId },
     ])
     .returning();
   batchA = inserted[1].id;
   batchB = inserted[2].id;
 
   await db.insert(mortalityEntries).values([
-    { farmId: farmA, batchId: batchA, date: "2027-02-01", count: 3, cause: "heat", createdBy: staff.userId },
-    { farmId: farmB, batchId: batchB, date: "2027-02-01", count: 9, cause: "predator", createdBy: ownerB.userId },
+    { farmId: farmA, broodId: broodA, batchId: batchA, date: "2027-02-01", count: 3, cause: "heat", createdBy: staff.userId },
+    { farmId: farmB, broodId: broodB, batchId: batchB, date: "2027-02-01", count: 9, cause: "predator", createdBy: ownerB.userId },
   ]);
 
   const ticketRows = await db
@@ -195,6 +208,7 @@ describe("database constraints", () => {
     await expect(
       db.insert(mortalityEntries).values({
         farmId: farmA,
+        broodId: broodA,
         batchId: batchA,
         date: "2027-02-01",
         count: 2,

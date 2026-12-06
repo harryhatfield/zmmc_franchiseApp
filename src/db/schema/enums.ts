@@ -5,6 +5,7 @@ export const feeModelEnum = pgEnum("fee_model", ["msf", "set_fee"]);
 export const farmStatusEnum = pgEnum("farm_status", ["onboarding", "active", "paused", "left"]);
 export const seasonStatusEnum = pgEnum("season_status", ["planning", "active", "closed"]);
 export const breedEnum = pgEnum("breed", ["hubbard_787", "hubbard_757"]);
+export const broodStatusEnum = pgEnum("brood_status", ["brooding", "split"]);
 export const batchStageEnum = pgEnum("batch_stage", ["brooder", "pasture", "processed", "closed"]);
 export const mortalityCauseEnum = pgEnum("mortality_cause", ["predator", "heat", "culled", "unknown", "other"]);
 export const ticketCategoryEnum = pgEnum("ticket_category", ["equipment", "supply", "systems", "food_safety", "other"]);

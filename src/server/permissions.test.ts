@@ -8,6 +8,7 @@ import {
   canEnterSeasonRecords,
   canInviteUser,
   canManageAllUsers,
+  canManageFarmSettings,
   canManageFeeSettings,
   canManageNetworkSettings,
   canManageSeasons,
@@ -201,5 +202,21 @@ describe("shared rules", () => {
   });
   it("everyone reads the library", () => {
     for (const actor of [admin, ops, owner, staff]) expect(canViewLibrary(actor)).toBe(true);
+  });
+});
+
+describe("canManageFarmSettings", () => {
+  it("lets ZMMC staff change any farm's settings", () => {
+    expect(canManageFarmSettings(admin, FARM_B)).toBe(true);
+    expect(canManageFarmSettings(ops, FARM_B)).toBe(true);
+  });
+
+  it("lets the owner change their own farm only", () => {
+    expect(canManageFarmSettings(owner, FARM_A)).toBe(true);
+    expect(canManageFarmSettings(owner, FARM_B)).toBe(false);
+  });
+
+  it("does not let staff change settings", () => {
+    expect(canManageFarmSettings(staff, FARM_A)).toBe(false);
   });
 });

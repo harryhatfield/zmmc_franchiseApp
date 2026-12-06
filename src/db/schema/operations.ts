@@ -12,7 +12,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { users } from "./auth";
-import { batchStageEnum, breedEnum, mortalityCauseEnum, seasonStatusEnum } from "./enums";
+import { batchStageEnum, breedEnum, broodStatusEnum, mortalityCauseEnum, seasonStatusEnum } from "./enums";
 import { farms } from "./farms";
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -39,6 +39,49 @@ export const seasons = pgTable(
   (t) => [
     index("seasons_farm_id_idx").on(t.farmId),
     uniqueIndex("seasons_farm_year_name_uq").on(t.farmId, t.year, t.name),
+    // One current season per farm.
+    uniqueIndex("seasons_one_active_per_farm_uq").on(t.farmId).where(sql`${t.status} = 'active'`),
+    check("seasons_dates_ordered", sql`${t.endDate} is null or ${t.startDate} is null or ${t.endDate} >= ${t.startDate}`),
+  ],
+);
+
+/**
+ * A brood is one chick delivery to a farm (for 2027: 660 chicks every two weeks,
+ * two batches of 300 plus a 10% over order). The chicks brood together, then the
+ * brood is split into its batches, which go out to pasture.
+ * Mortality during brooding is recorded against the brood; after the split, against a batch.
+ */
+export const broods = pgTable(
+  "broods",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    farmId: uuid("farm_id")
+      .notNull()
+      .references(() => farms.id),
+    seasonId: uuid("season_id")
+      .notNull()
+      .references(() => seasons.id),
+    code: text("code").notNull(),
+    breed: breedEnum("breed").notNull(),
+    chicksDelivered: integer("chicks_delivered").notNull(),
+    arrivalDate: date("arrival_date").notNull(),
+    broodingDays: integer("brooding_days").notNull().default(14),
+    status: broodStatusEnum("status").notNull().default("brooding"),
+    splitDate: date("split_date"),
+    notes: text("notes"),
+    createdAt: createdAt(),
+    createdBy: createdBy(),
+  },
+  (t) => [
+    index("broods_farm_id_idx").on(t.farmId),
+    index("broods_season_id_idx").on(t.seasonId),
+    uniqueIndex("broods_farm_code_uq").on(t.farmId, t.code),
+    check("broods_chicks_delivered_positive", sql`${t.chicksDelivered} > 0`),
+    check("broods_brooding_days_range", sql`${t.broodingDays} between 1 and 42`),
+    check(
+      "broods_split_date_matches_status",
+      sql`(${t.status} = 'split') = (${t.splitDate} is not null)`,
+    ),
   ],
 );
 
@@ -52,14 +95,18 @@ export const batches = pgTable(
     seasonId: uuid("season_id")
       .notNull()
       .references(() => seasons.id),
+    // The brood this batch was split from.
+    broodId: uuid("brood_id")
+      .notNull()
+      .references(() => broods.id),
     code: text("code").notNull(),
     breed: breedEnum("breed").notNull(),
-    // Default chick set is 600.
-    chicksPlaced: integer("chicks_placed").notNull().default(600),
+    // Birds moved into this batch at the split (300 target plus over order).
+    chicksPlaced: integer("chicks_placed").notNull(),
     arrivalDate: date("arrival_date"),
     // ISO week start date (Monday) of the target slaughter week.
     targetSlaughterWeek: date("target_slaughter_week"),
-    stage: batchStageEnum("stage").notNull().default("brooder"),
+    stage: batchStageEnum("stage").notNull().default("pasture"),
     notes: text("notes"),
     createdAt: createdAt(),
     createdBy: createdBy(),
@@ -67,6 +114,7 @@ export const batches = pgTable(
   (t) => [
     index("batches_farm_id_idx").on(t.farmId),
     index("batches_season_id_idx").on(t.seasonId),
+    index("batches_brood_id_idx").on(t.broodId),
     uniqueIndex("batches_farm_code_uq").on(t.farmId, t.code),
     check("batches_chicks_placed_positive", sql`${t.chicksPlaced} > 0`),
   ],
@@ -84,9 +132,12 @@ export const mortalityEntries = pgTable(
     farmId: uuid("farm_id")
       .notNull()
       .references(() => farms.id),
-    batchId: uuid("batch_id")
+    // Every entry belongs to a brood. batch_id is null while the brood is brooding,
+    // and set once the birds are in their batches.
+    broodId: uuid("brood_id")
       .notNull()
-      .references(() => batches.id),
+      .references(() => broods.id),
+    batchId: uuid("batch_id").references(() => batches.id),
     date: date("date").notNull(),
     count: integer("count").notNull(),
     cause: mortalityCauseEnum("cause").notNull(),
@@ -102,6 +153,7 @@ export const mortalityEntries = pgTable(
   (t) => [
     index("mortality_farm_id_idx").on(t.farmId),
     index("mortality_batch_date_idx").on(t.batchId, t.date),
+    index("mortality_brood_date_idx").on(t.broodId, t.date),
     check("mortality_count_non_negative", sql`${t.count} >= 0`),
     check(
       "mortality_correction_complete",
