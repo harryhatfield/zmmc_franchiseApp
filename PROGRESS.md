@@ -50,3 +50,19 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
 - The database client is created on first use, so `npm run build` works without credentials.
 - Mortality corrections: a new row with `supersedes_id`, the old row marked `is_current = false`. A database check requires `corrected_by`, `corrected_at` and `correction_reason` on every correction.
 - Two factor for admins and owners: TODO markers in `src/db/schema/auth.ts` and `src/types/next-auth.d.ts` (Phase 1b).
+
+## Phase 1a features
+
+- [x] **Seasons and batches** (Vitest: 101 tests in total; browser walkthrough on the Neon `dev` branch: 16 of 16 checks)
+  - Season: one per year per farm, one current at a time. The owner (or ZMMC) creates, makes current and closes. Closed is read-only for good.
+  - Brood: one chick delivery. 2027 defaults: 660 chicks (two batches of 300 plus 10%), every two weeks, 14 days brooding. Codes `2027-01`, `2027-02` ...
+  - Split: after brooding, the brood becomes lettered batches (`2027-01A`, `2027-01B`). The form offers an even share of the birds still alive, and refuses more than that. Done once.
+  - Batch: stage (on pasture, processed, closed), target slaughter week, notes. The slaughter date uses the farm's slaughter day.
+  - Slaughter day: a farm setting (Tuesday by default), changed by the owner or ZMMC.
+  - Mortality: stored against the brood while brooding and against a batch after the split. Entry screens are the next feature.
+  - Staff can record deliveries, split and update batches in the current season. They cannot create seasons or change settings.
+  - ZMMC screens for farm data come with the admin farm directory.
+- [ ] Daily mortality entry
+- [ ] Support tickets
+- [ ] Admin farm directory
+- [ ] Library
