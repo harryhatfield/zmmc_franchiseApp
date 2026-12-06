@@ -5,3 +5,4 @@ export * from "./operations";
 export * from "./support";
 export * from "./settings";
 export * from "./sales";
+export * from "./slaughter";

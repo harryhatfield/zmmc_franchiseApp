@@ -55,3 +55,9 @@ export function formatDateTime(value: Date | string): string {
   }).format(d);
   return parts.replace(",", "");
 }
+
+/** "14:05" in UK time. */
+export function formatTime(value: Date | string): string {
+  const d = typeof value === "string" ? new Date(value) : value;
+  return new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit", hour12: false }).format(d);
+}

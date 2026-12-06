@@ -102,5 +102,13 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
   - **Day figures**: birds, total kg, average, range, per product.
   - **Invoices** (owner): one button invoices every packed order: kg times £/kg (customer price first, then the farm's), one line per product, zero-rated. A draft can be undone until it is exported.
   - **Xero**: one CSV per day in Xero's sales invoice import format (`docs/xero-csv.md`). **Delivery note** per order, printable, no prices.
-  - Next: slaughter day (bird by bird, unfit birds, cold chain and fridge temperatures) feeding the packaging day.
+- [x] **Slaughter day and cold chain** (Vitest: 180 tests in total; browser walkthrough: 21 of 21 checks). Migration `0005_slaughter_day`.
+  - **Birds**: a big Bird button, one tap per bird, timed. **Unfit bird** asks for a reason from a set list (bruising, skin damage, abscess or infection, ascites, broken bone, overscald, dead before slaughter, other) plus a note (required for Other). Running count, fit and unfit by reason, first and last bird times and how long it took.
+  - A bird tapped in error is removed with a reason; a bird can be changed between fit and unfit. Both keep the original in the record.
+  - **Into the fridge**: birds logged as they go in, by time, against the fit birds.
+  - **Fridge temperatures**: a reading every 60 minutes until below 5 °C (the screen shows when the next is due, red once overdue), then monitored. A reading at or above 5 °C after that is flagged red and emails the farm owner and ZMMC ops (admins if there is no ops user).
+  - Works with no signal, like weighing: kept on the phone until the server confirms (`/api/slaughter/records`).
+  - **Finish slaughter** stops new birds (can be reopened) and can mark the batch processed. Fridge readings carry on.
+  - **Packaging day** links to its slaughter day (taking its batch) and shows slaughtered, unfit and fit birds against birds weighed.
+  - To confirm with Maciej: the list of unfit reasons.
 - [ ] Library

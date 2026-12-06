@@ -62,6 +62,18 @@ export default async function PackagingDayPage({
           <strong>{summary.birds.count}</strong> birds · {gramsToKg(summary.birds.totalGrams)} kg
           {summary.birds.count ? ` · average bird ${gramsToKg(summary.birds.averageGrams)} kg` : ""}
         </p>
+        {data.slaughter ? (
+          <p className="mb-3 text-base">
+            From{" "}
+            <Link href={`/slaughter/${data.slaughter.day.id}`} className={linkClass}>
+              slaughter on {formatDateWithDay(data.slaughter.day.date)}
+            </Link>
+            : {data.slaughter.figures.total} slaughtered · {data.slaughter.figures.unfit} unfit · <strong>{data.slaughter.figures.fit} fit</strong>
+            {data.slaughter.figures.fit >= summary.birds.count
+              ? ` · ${data.slaughter.figures.fit - summary.birds.count} not yet weighed`
+              : ` · ${summary.birds.count - data.slaughter.figures.fit} more weighed than fit birds: check the counts`}
+          </p>
+        ) : null}
         <WeightSummary rows={summary.byProduct} caption="Weights for the day by product" />
       </section>
 
