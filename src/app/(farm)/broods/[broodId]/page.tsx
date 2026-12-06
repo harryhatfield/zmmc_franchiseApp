@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { MortalityEntries, MortalityForm, MortalitySummary } from "@/components/flock/Mortality";
 import { SplitForm } from "@/components/flock/SplitForm";
 import { ActionForm, Field, SelectField, TextAreaField } from "@/components/forms";
 import { cardClass, linkClass, secondaryButtonClass } from "@/components/ui";
@@ -14,9 +15,11 @@ import {
   broodSplitDueDate,
   broodingDay,
   slaughterDate,
+  broodLabel,
 } from "@/lib/flock";
 import { formatCount, formatDate, formatDateWithDay, formatPercent } from "@/lib/format";
-import { getBrood, getFarm } from "@/server/data";
+import { batchMortality } from "@/lib/mortality";
+import { getBrood, getFarm, getMortalityAlertBps, listCurrentMortality } from "@/server/data";
 import { MAX_BATCHES_PER_BROOD } from "@/server/data/broods";
 import { orNotFound, routeId } from "@/server/pages";
 import { canEnterSeasonRecords } from "@/server/permissions";
@@ -37,7 +40,15 @@ export default async function BroodPage({ params }: { params: Promise<{ broodId:
   const due = broodSplitDueDate(brood.arrivalDate, brood.broodingDays);
   const day = broodingDay(brood.arrivalDate, today);
   const available = birdsAvailableToSplit(brood.chicksDelivered, brood.broodingDeaths);
-  const canEdit = canEnterSeasonRecords(user, season) && brood.status === "brooding";
+  const canRecord = canEnterSeasonRecords(user, season);
+  const canEdit = canRecord && brood.status === "brooding";
+  const [alertBps, broodingEntries] = await Promise.all([
+    getMortalityAlertBps(db),
+    listCurrentMortality(db, { farmId: brood.farmId, broodId: brood.id, batchId: null }),
+  ]);
+  const batchesInOrder = [...brood.batches].sort((a, b) => a.code.localeCompare(b.code));
+  const shares = batchMortality(brood.broodingDeaths, batchesInOrder);
+  const broodingEnd = brood.splitDate ?? today;
 
   return (
     <div className="space-y-8">
@@ -47,7 +58,7 @@ export default async function BroodPage({ params }: { params: Promise<{ broodId:
             Season {season.name}
           </Link>
         </p>
-        <h1 className="mt-2 font-serif text-3xl font-semibold text-teal">Brood {brood.code}</h1>
+        <h1 className="mt-2 font-serif text-3xl font-semibold text-teal">{broodLabel(brood.code)}</h1>
         <p className="mt-1 text-muted">{BROOD_STATUS_LABELS[brood.status]}</p>
       </div>
 
@@ -64,12 +75,36 @@ export default async function BroodPage({ params }: { params: Promise<{ broodId:
           value={`${formatCount(brood.broodingDeaths)} (${formatPercent(brood.broodingDeaths, brood.chicksDelivered)})`}
         />
         {brood.status === "brooding" && day !== null ? (
-          <Item label="Brooding day" value={`${day} of ${brood.broodingDays}`} />
+          <Item label="Brooding day" value={day > brood.broodingDays ? `${day} (split overdue)` : `${day} of ${brood.broodingDays}`} />
         ) : (
           <Item label="Deaths after split" value={formatCount(brood.batchDeaths)} />
         )}
         {brood.notes ? <Item label="Notes" value={brood.notes} /> : null}
       </dl>
+
+      {brood.status === "brooding" ? (
+        <MortalitySummary
+          deaths={brood.broodingDeaths}
+          of={brood.chicksDelivered}
+          alertBps={alertBps}
+          rows={[{ label: "Alive now", value: formatCount(available) }]}
+        />
+      ) : null}
+
+      {canEdit && today >= brood.arrivalDate ? (
+        <MortalityForm
+          broodId={brood.id}
+          batchId={null}
+          today={today}
+          minDate={brood.arrivalDate}
+          maxDate={today}
+          heading="Record deaths"
+        />
+      ) : canEdit ? (
+        <p className={`${cardClass} text-muted`}>
+          You can record deaths from the day the chicks arrive, {formatDateWithDay(brood.arrivalDate)}.
+        </p>
+      ) : null}
 
       {brood.status === "split" ? (
         <section aria-labelledby="batches">
@@ -77,7 +112,7 @@ export default async function BroodPage({ params }: { params: Promise<{ broodId:
             Batches
           </h2>
           <ul className="mt-3 space-y-2">
-            {brood.batches.map((b) => (
+            {batchesInOrder.map((b, i) => (
               <li key={b.id} className={`${cardClass} flex flex-wrap items-center justify-between gap-2`}>
                 <Link href={`/batches/${b.id}`} className={linkClass}>
                   Batch {b.code}
@@ -89,9 +124,17 @@ export default async function BroodPage({ params }: { params: Promise<{ broodId:
                     : ""}
                   . {BATCH_STAGE_LABELS[b.stage]}
                 </span>
+                <span className="w-full text-sm">
+                  Deaths {formatCount(shares[i].deaths)} ({formatPercent(shares[i].deaths, shares[i].startingBirds)}):{" "}
+                  {formatCount(shares[i].broodingShare)} share of brooding, {formatCount(shares[i].ownDeaths)} since the
+                  split
+                </span>
               </li>
             ))}
           </ul>
+          <p className="mt-2 text-sm text-muted">
+            Deaths while brooding are shared evenly across the batches. Record new deaths on each batch&apos;s page.
+          </p>
         </section>
       ) : null}
 
@@ -116,6 +159,14 @@ export default async function BroodPage({ params }: { params: Promise<{ broodId:
           />
         </section>
       ) : null}
+
+      <MortalityEntries
+        entries={broodingEntries}
+        canCorrect={canRecord}
+        minDate={brood.arrivalDate}
+        maxDate={broodingEnd}
+        title="Deaths while brooding"
+      />
 
       {canEdit ? (
         <details className={cardClass}>

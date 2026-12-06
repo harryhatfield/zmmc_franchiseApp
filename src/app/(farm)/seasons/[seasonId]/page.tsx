@@ -7,7 +7,7 @@ import { getDb } from "@/db/client";
 import { todayInLondon } from "@/lib/dates";
 import { BREED_LABELS, DEFAULT_BROODING_DAYS, DEFAULT_CHICKS_PER_BROOD, SEASON_STATUS_LABELS } from "@/lib/flock";
 import { formatCount, formatDate } from "@/lib/format";
-import { getSeason, listBroods } from "@/server/data";
+import { getSeason, listBroods, getMortalityAlertBps } from "@/server/data";
 import { orNotFound, routeId } from "@/server/pages";
 import { canEnterSeasonRecords, canManageSeasons } from "@/server/permissions";
 import { requireFarmUser } from "@/server/session";
@@ -21,6 +21,7 @@ export default async function SeasonPage({ params }: { params: Promise<{ seasonI
   const user = await requireFarmUser();
   const seasonId = routeId((await params).seasonId);
   const db = getDb();
+  const alertBps = await getMortalityAlertBps(db);
   const season = await orNotFound(getSeason(db, user, seasonId));
   const broods = await listBroods(db, user, { seasonId });
   const today = todayInLondon();
@@ -78,7 +79,7 @@ export default async function SeasonPage({ params }: { params: Promise<{ seasonI
         ) : (
           <ul className="mt-3 space-y-3">
             {[...broods].reverse().map((b) => (
-              <BroodCard key={b.id} brood={b} today={today} />
+              <BroodCard key={b.id} brood={b} today={today} alertBps={alertBps} />
             ))}
           </ul>
         )}

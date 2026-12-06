@@ -91,6 +91,12 @@ export function birdsAvailableToSplit(chicksDelivered: number, broodingDeaths: n
   return Math.max(0, chicksDelivered - broodingDeaths);
 }
 
+/** Display name for a brood: "2027-01" is "Brood 01" (the season is shown alongside). */
+export function broodLabel(code: string): string {
+  const dash = code.lastIndexOf("-");
+  return `Brood ${dash === -1 ? code : code.slice(dash + 1)}`;
+}
+
 /** Next brood code for a season, e.g. "2027-01", "2027-02". */
 export function nextBroodCode(year: number, existingCodes: string[]): string {
   const prefix = `${year}-`;

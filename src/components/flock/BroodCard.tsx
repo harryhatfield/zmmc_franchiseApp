@@ -1,20 +1,30 @@
 import Link from "next/link";
 import { cardClass } from "@/components/ui";
-import { BATCH_STAGE_LABELS, BREED_LABELS, broodSplitDueDate, broodingDay } from "@/lib/flock";
+import { BATCH_STAGE_LABELS, BREED_LABELS, broodLabel, broodSplitDueDate, broodingDay } from "@/lib/flock";
 import { formatCount, formatDate, formatPercent } from "@/lib/format";
+import { DEFAULT_MORTALITY_ALERT_BPS, isOverMortalityThreshold } from "@/lib/mortality";
 import type { BroodSummary } from "@/server/data/broods";
 
 /** One brood in a list: brooding progress, or its batches once split. */
-export function BroodCard({ brood, today }: { brood: BroodSummary; today: string }) {
+export function BroodCard({
+  brood,
+  today,
+  alertBps = DEFAULT_MORTALITY_ALERT_BPS,
+}: {
+  brood: BroodSummary;
+  today: string;
+  alertBps?: number;
+}) {
   const due = broodSplitDueDate(brood.arrivalDate, brood.broodingDays);
   const day = broodingDay(brood.arrivalDate, today);
   const deaths = brood.broodingDeaths + brood.batchDeaths;
+  const over = isOverMortalityThreshold(deaths, brood.chicksDelivered, alertBps);
   return (
     <li className={cardClass}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="text-lg font-semibold text-ink">
           <Link href={`/broods/${brood.id}`} className="underline decoration-gold underline-offset-4 hover:text-gold-700">
-            Brood {brood.code}
+            {broodLabel(brood.code)}
           </Link>
         </h3>
         <span className="text-sm text-muted">
@@ -50,8 +60,9 @@ export function BroodCard({ brood, today }: { brood: BroodSummary; today: string
         </ul>
       )}
 
-      <p className="mt-2 text-sm text-muted">
+      <p className={`mt-2 text-sm ${over ? "font-semibold text-red-900" : "text-muted"}`}>
         Deaths so far: {formatCount(deaths)} ({formatPercent(deaths, brood.chicksDelivered)})
+        {over ? `, at or above the ${alertBps / 100}% alert level` : ""}
       </p>
     </li>
   );

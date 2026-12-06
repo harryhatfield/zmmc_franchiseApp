@@ -61,10 +61,15 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
   - Grow-out: the first batch of a brood is slaughtered at 9 weeks and the second at 10 by default; either can be set to 9, 10, 11 or 12 weeks, at the split or later on the batch page. The target slaughter week is arrival plus those weeks.
   - Batch: stage (on pasture, processed, closed), slaughter age, notes. The slaughter date is the farm's slaughter day in the target week.
   - Slaughter day: a farm setting (Tuesday by default), changed by the owner or ZMMC.
-  - Mortality: stored against the brood while brooding and against a batch after the split. Entry screens are the next feature.
+  - Mortality: stored against the brood while brooding and against a batch after the split.
   - Staff can record deliveries, split and update batches in the current season. They cannot create seasons or change settings.
   - ZMMC screens for farm data come with the admin farm directory.
-- [ ] Daily mortality entry
+- [x] **Daily mortality entry** (Vitest: 120 tests in total; browser walkthrough: 30 of 30 checks)
+  - Record deaths on the brood page while brooding, then on each batch's page once it is on pasture: date (today by default), number, cause (unknown, predator, heat, culled, other), optional notes.
+  - Refused: future dates, dates outside brooding (or before the split for a batch), and more birds than are alive.
+  - Brooding deaths are shared evenly across the brood's batches (an odd one goes to the first batch). A batch's mortality is its share plus its own deaths, against its birds at the split plus that share.
+  - Warning on the brood, batch and dashboard cards at the network alert level (7%).
+  - Corrections: a new version with a reason. The original stays in the record, marked as replaced. Allowed while the season is open, also after a split for brooding entries.
 - [ ] Support tickets
 - [ ] Admin farm directory
 - [ ] Library

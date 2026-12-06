@@ -8,7 +8,9 @@ import { isIsoDate } from "@/lib/dates";
 import { isGrowOutWeeks } from "@/lib/flock";
 import { type ActionState, actionError, formObject, zodError } from "@/server/actions";
 import {
+  correctMortality,
   createBrood,
+  recordMortality,
   createSeason,
   setSeasonStatus,
   splitBrood,
@@ -17,6 +19,7 @@ import {
   updateFarmSettings,
 } from "@/server/data";
 import { MAX_BATCHES_PER_BROOD, MAX_CHICKS_PER_BROOD } from "@/server/data/broods";
+import { MAX_DEATHS_PER_ENTRY } from "@/server/data/mortality";
 import { requireFarmUser } from "@/server/session";
 
 const isoDate = (message: string) => z.string({ error: message }).refine(isIsoDate, message);
@@ -193,4 +196,48 @@ export async function updateFarmSettingsAction(_prev: ActionState, formData: For
   }
   revalidatePath("/", "layout");
   return { ok: "Settings saved." };
+}
+
+// Mortality
+
+const cause = z.enum(["unknown", "predator", "heat", "culled", "other"], { error: "Choose a cause." });
+const mortalityFields = {
+  date: isoDate("Enter the date the birds died."),
+  count: wholeNumber("Number of birds", 0, MAX_DEATHS_PER_ENTRY),
+  cause,
+  notes: z.string().max(500, "Notes must be 500 characters or less.").optional(),
+};
+
+const recordMortalitySchema = z.object({ broodId: z.uuid(), batchId: z.uuid().optional(), ...mortalityFields });
+
+export async function recordMortalityAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireFarmUser();
+  const parsed = recordMortalitySchema.safeParse(formObject(formData));
+  if (!parsed.success) return zodError(parsed.error);
+  try {
+    await recordMortality(getDb(), user, { ...parsed.data, batchId: parsed.data.batchId ?? null });
+  } catch (error) {
+    return actionError(error);
+  }
+  revalidatePath("/", "layout");
+  return { ok: `Saved: ${parsed.data.count} on ${parsed.data.date.split("-").reverse().join("/")}.` };
+}
+
+const correctMortalitySchema = z.object({
+  entryId: z.uuid(),
+  ...mortalityFields,
+  reason: z.string({ error: "Give a reason for the correction." }).min(3, "Give a reason for the correction.").max(500),
+});
+
+export async function correctMortalityAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireFarmUser();
+  const parsed = correctMortalitySchema.safeParse(formObject(formData));
+  if (!parsed.success) return zodError(parsed.error);
+  try {
+    await correctMortality(getDb(), user, parsed.data);
+  } catch (error) {
+    return actionError(error);
+  }
+  revalidatePath("/", "layout");
+  return { ok: "Correction saved. The original entry is kept in the record." };
 }

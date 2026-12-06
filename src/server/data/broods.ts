@@ -15,25 +15,32 @@ export type Breed = Brood["breed"];
 export const MAX_BATCHES_PER_BROOD = 4;
 export const MAX_CHICKS_PER_BROOD = 20_000;
 
-/** Current mortality totals for broods: deaths while brooding, and deaths after the split. */
+/** Current mortality totals: per brood while brooding (batch key null) and per batch after the split. */
 async function mortalityTotals(db: Db, broodIds: string[]) {
-  const totals = new Map<string, { brooding: number; batches: number }>();
-  if (broodIds.length === 0) return totals;
+  const brooding = new Map<string, number>();
+  const perBatch = new Map<string, number>();
+  if (broodIds.length === 0) return { brooding, perBatch };
   const rows = await db
     .select({
       broodId: mortalityEntries.broodId,
-      brooding: sql<number>`coalesce(sum(${mortalityEntries.count}) filter (where ${mortalityEntries.batchId} is null), 0)::int`,
-      batches: sql<number>`coalesce(sum(${mortalityEntries.count}) filter (where ${mortalityEntries.batchId} is not null), 0)::int`,
+      batchId: mortalityEntries.batchId,
+      deaths: sql<number>`coalesce(sum(${mortalityEntries.count}), 0)::int`,
     })
     .from(mortalityEntries)
     .where(and(inArray(mortalityEntries.broodId, broodIds), eq(mortalityEntries.isCurrent, true)))
-    .groupBy(mortalityEntries.broodId);
-  for (const r of rows) totals.set(r.broodId, { brooding: Number(r.brooding), batches: Number(r.batches) });
-  return totals;
+    .groupBy(mortalityEntries.broodId, mortalityEntries.batchId);
+  for (const r of rows) {
+    if (r.batchId === null) brooding.set(r.broodId, Number(r.deaths));
+    else perBatch.set(r.batchId, Number(r.deaths));
+  }
+  return { brooding, perBatch };
 }
 
+export type BatchWithDeaths = Batch & { ownDeaths: number };
+
 export type BroodSummary = Brood & {
-  batches: Batch[];
+  /** In batch number order, each with the deaths recorded against it since the split. */
+  batches: BatchWithDeaths[];
   broodingDeaths: number;
   batchDeaths: number;
 };
@@ -69,12 +76,17 @@ async function withDetails(db: Db, farmId: string, rows: Brood[]): Promise<Brood
       : Promise.resolve([] as Batch[]),
     mortalityTotals(db, ids),
   ]);
-  return rows.map((b) => ({
-    ...b,
-    batches: batchRows.filter((x) => x.broodId === b.id),
-    broodingDeaths: totals.get(b.id)?.brooding ?? 0,
-    batchDeaths: totals.get(b.id)?.batches ?? 0,
-  }));
+  return rows.map((b) => {
+    const own = batchRows
+      .filter((x) => x.broodId === b.id)
+      .map((x) => ({ ...x, ownDeaths: totals.perBatch.get(x.id) ?? 0 }));
+    return {
+      ...b,
+      batches: own,
+      broodingDeaths: totals.brooding.get(b.id) ?? 0,
+      batchDeaths: own.reduce((n, x) => n + x.ownDeaths, 0),
+    };
+  });
 }
 
 async function loadBrood(db: Db, broodId: string): Promise<Brood> {
