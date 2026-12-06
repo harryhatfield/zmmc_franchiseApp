@@ -7,17 +7,17 @@ import { getDb } from "@/db/client";
 import { isIsoDate } from "@/lib/dates";
 import { type ActionState, actionError, formObject, zodError } from "@/server/actions";
 import {
-  type OrderItemInput,
+  addPlannedOrders,
   createInvoicesForDay,
   createOrder,
   createPackagingDay,
   deleteDraftInvoice,
-  listProducts,
   removeWeight,
   setOrderStatus,
   updateOrder,
 } from "@/server/data";
 import { requireFarmUser } from "@/server/session";
+import { itemsFrom } from "./order-form";
 
 const dayIdSchema = z.uuid();
 
@@ -34,33 +34,16 @@ export async function createPackagingDayAction(_prev: ActionState, formData: For
   const parsed = daySchema.safeParse(formObject(formData));
   if (!parsed.success) return zodError(parsed.error);
   let id: string;
+  let added = 0;
   try {
     id = (await createPackagingDay(getDb(), user, parsed.data)).id;
+    // Customers' planned orders due this week go straight onto the new day.
+    ({ added } = await addPlannedOrders(getDb(), user, id));
   } catch (error) {
     return actionError(error);
   }
   revalidatePath("/", "layout");
-  redirect(`/packaging/${id}`);
-}
-
-/** Order lines from the form: birds_<id> for whole birds, extra_<id> (and kg_<id>) for extras. */
-async function itemsFrom(formData: FormData, farmId: string, user: Awaited<ReturnType<typeof requireFarmUser>>) {
-  const list = await listProducts(getDb(), user, { farmId, includeInactive: true });
-  const items: OrderItemInput[] = [];
-  for (const p of list) {
-    if (p.kind === "extra") {
-      if (formData.get(`extra_${p.id}`) !== "on") continue;
-      const kg = String(formData.get(`kg_${p.id}`) ?? "").trim().replace(",", ".");
-      if (kg && !/^\d{1,4}(\.\d{1,3})?$/.test(kg)) return { error: `Enter the ${p.name.toLowerCase()} wanted in kg, or leave it blank.` };
-      items.push({ productId: p.id, requestedGrams: kg ? Math.round(Number(kg) * 1000) : null });
-    } else {
-      const birds = String(formData.get(`birds_${p.id}`) ?? "").trim();
-      if (!birds) continue;
-      if (!/^\d{1,5}$/.test(birds)) return { error: `Enter the number of ${p.name.toLowerCase()} birds as a whole number.` };
-      items.push({ productId: p.id, requestedBirds: Number(birds) });
-    }
-  }
-  return { items };
+  redirect(`/packaging/${id}${added ? `?planned=${added}` : ""}`);
 }
 
 export async function createOrderAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -150,4 +133,18 @@ export async function deleteDraftInvoiceAction(_prev: ActionState, formData: For
   }
   revalidatePath("/", "layout");
   return { ok: "Invoice removed. The order is back to packed: correct it, then create the invoice again." };
+}
+
+export async function addPlannedOrdersAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireFarmUser();
+  const dayId = dayIdSchema.safeParse(formData.get("packagingDayId"));
+  if (!dayId.success) return { error: "Packaging day not found." };
+  let added: number;
+  try {
+    ({ added } = await addPlannedOrders(getDb(), user, dayId.data));
+  } catch (error) {
+    return actionError(error);
+  }
+  revalidatePath("/", "layout");
+  redirect(`/packaging/${dayId.data}?planned=${added}`);
 }

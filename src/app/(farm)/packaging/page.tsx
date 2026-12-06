@@ -29,7 +29,10 @@ export default async function PackagingPage() {
           <p className="mt-1 text-muted">Orders for each packaging day, weighed bird by bird, then invoiced.</p>
         </div>
         {money ? (
-          <p className="flex gap-4 text-sm">
+          <p className="flex flex-wrap gap-4 text-sm">
+            <Link href="/orders" className={linkClass}>
+              Customer orders
+            </Link>
             <Link href="/sales/customers" className={linkClass}>
               Customers
             </Link>
@@ -37,7 +40,13 @@ export default async function PackagingPage() {
               Prices and invoicing
             </Link>
           </p>
-        ) : null}
+        ) : (
+          <p className="text-sm">
+            <Link href="/orders" className={linkClass}>
+              Customer orders
+            </Link>
+          </p>
+        )}
       </div>
 
       {days.length === 0 ? (
@@ -77,6 +86,7 @@ export default async function PackagingPage() {
             ) : null}
             <SelectField
               label="Batch being packed (optional)"
+              hint="Set customer orders due that week are added to the day."
               name="batchId"
               options={[{ value: "", label: "Not set" }, ...seasonBatches.map((b) => ({ value: b.id, label: `Batch ${b.code}` }))]}
             />
