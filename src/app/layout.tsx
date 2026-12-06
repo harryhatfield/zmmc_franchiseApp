@@ -14,6 +14,7 @@ export const metadata: Metadata = {
   title: { default: "ZMMC", template: "%s | ZMMC" },
   description: "The Zero Miles Meat Company franchisee platform",
   robots: { index: false, follow: false },
+  appleWebApp: { title: "ZMMC", statusBarStyle: "black-translucent" },
 };
 
 export const viewport: Viewport = {
