@@ -1,12 +1,16 @@
-import { pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { check, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { DEFAULT_FEE_RATES } from "../../lib/fees";
 import { farmStatusEnum, feeModelEnum } from "./enums";
 
 export const farms = pgTable("farms", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
   territory: text("territory"),
-  // Nullable until the fee model for each farm is agreed.
-  feeModel: feeModelEnum("fee_model"),
+  feeModel: feeModelEnum("fee_model").notNull().default("msf"),
+  // Fee rates in basis points (600 = 6%). Integers, like money. Changed only by zmmc_admin.
+  msfRateBps: integer("msf_rate_bps").notNull().default(DEFAULT_FEE_RATES.msfRateBps),
+  marketingLevyBps: integer("marketing_levy_bps").notNull().default(DEFAULT_FEE_RATES.marketingLevyBps),
   status: farmStatusEnum("status").notNull().default("onboarding"),
   contactName: text("contact_name"),
   contactEmail: text("contact_email"),
@@ -18,4 +22,7 @@ export const farms = pgTable("farms", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   // Nullable: farms created by the seed script have no human author.
   createdBy: text("created_by"),
-});
+}, (t) => [
+  check("farms_msf_rate_range", sql`${t.msfRateBps} between 0 and 10000`),
+  check("farms_marketing_levy_range", sql`${t.marketingLevyBps} between 0 and 10000`),
+]);
