@@ -104,7 +104,9 @@ export const batches = pgTable(
     // Birds moved into this batch at the split (300 target plus over order).
     chicksPlaced: integer("chicks_placed").notNull(),
     arrivalDate: date("arrival_date"),
-    // ISO week start date (Monday) of the target slaughter week.
+    // Slaughter age in weeks from arrival (9, 10, 11 or 12). Sets the target slaughter week.
+    growOutWeeks: integer("grow_out_weeks").notNull(),
+    // ISO week start date (Monday) of the target slaughter week: arrival plus grow-out weeks.
     targetSlaughterWeek: date("target_slaughter_week"),
     stage: batchStageEnum("stage").notNull().default("pasture"),
     notes: text("notes"),
@@ -117,6 +119,7 @@ export const batches = pgTable(
     index("batches_brood_id_idx").on(t.broodId),
     uniqueIndex("batches_farm_code_uq").on(t.farmId, t.code),
     check("batches_chicks_placed_positive", sql`${t.chicksPlaced} > 0`),
+    check("batches_grow_out_weeks_range", sql`${t.growOutWeeks} between 1 and 26`),
   ],
 );
 

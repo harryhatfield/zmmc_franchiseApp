@@ -53,11 +53,13 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
 
 ## Phase 1a features
 
-- [x] **Seasons and batches** (Vitest: 100 tests in total; browser walkthrough on the Neon `dev` branch: 16 of 16 checks)
+- [x] **Seasons and batches** (Vitest: 103 tests in total; browser walkthrough on the Neon `dev` branch: 19 of 19 checks)
   - Season: one per year per farm, one current at a time. The owner (or ZMMC) creates, makes current and closes. Closed is read-only for good.
-  - Brood: one chick delivery. 2027 defaults: 660 chicks (two batches of 300 plus 10%), every two weeks, 14 days brooding. Codes `2027-01`, `2027-02` ...
-  - Split: after brooding, the brood becomes lettered batches (`2027-01A`, `2027-01B`). The form offers an even share of the birds still alive, and refuses more than that. Done once.
-  - Batch: stage (on pasture, processed, closed), target slaughter week, notes. The slaughter date uses the farm's slaughter day.
+  - Brood: one chick delivery. Defaults: 660 chicks unless the farmer changes it, every two weeks, 14 days brooding. Codes `2027-01`, `2027-02` ...
+  - Split: after brooding, the brood becomes batches. The form offers an even share of the birds still alive, and refuses more than that. Done once.
+  - Batch numbers: `0127`, `0227`, `0327` ...: the slaughter number in the season, then the two-digit year. Numbered at the split, youngest slaughter age first.
+  - Grow-out: the first batch of a brood is slaughtered at 9 weeks and the second at 10 by default; either can be set to 9, 10, 11 or 12 weeks, at the split or later on the batch page. The target slaughter week is arrival plus those weeks.
+  - Batch: stage (on pasture, processed, closed), slaughter age, notes. The slaughter date is the farm's slaughter day in the target week.
   - Slaughter day: a farm setting (Tuesday by default), changed by the owner or ZMMC.
   - Mortality: stored against the brood while brooding and against a batch after the split. Entry screens are the next feature.
   - Staff can record deliveries, split and update batches in the current season. They cannot create seasons or change settings.

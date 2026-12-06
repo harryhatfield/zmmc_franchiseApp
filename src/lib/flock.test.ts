@@ -3,7 +3,10 @@ import { addDays, dayInWeek, daysBetween, isIsoDate, isoWeekday, mondayOf, today
 import {
   DEFAULT_CHICKS_PER_BATCH,
   DEFAULT_CHICKS_PER_BROOD,
-  batchCodes,
+  batchNumber,
+  defaultGrowOutWeeks,
+  nextBatchNumbers,
+  targetSlaughterWeekFor,
   birdsAvailableToSplit,
   broodSplitDueDate,
   broodingDay,
@@ -82,13 +85,30 @@ describe("brood timing", () => {
   });
 });
 
+describe("grow-out", () => {
+  it("defaults to 9 then 10 weeks, capped at 12", () => {
+    expect([0, 1, 2, 3, 4].map(defaultGrowOutWeeks)).toEqual([9, 10, 11, 12, 12]);
+  });
+
+  it("targets the week the birds reach that age", () => {
+    // Arrived Tue 26/01/2027: 9 weeks is Tue 30/03/2027, week of Mon 29/03.
+    expect(targetSlaughterWeekFor("2027-01-26", 9)).toBe("2027-03-29");
+    expect(targetSlaughterWeekFor("2027-01-26", 10)).toBe("2027-04-05");
+    expect(slaughterDate(targetSlaughterWeekFor("2027-01-26", 9), 2)).toBe("2027-03-30");
+  });
+});
+
 describe("codes", () => {
   it("numbers broods per season year", () => {
     expect(nextBroodCode(2027, [])).toBe("2027-01");
     expect(nextBroodCode(2027, ["2027-01", "2027-02", "2026-09"])).toBe("2027-03");
   });
 
-  it("letters batches within a brood", () => {
-    expect(batchCodes("2027-01", 2)).toEqual(["2027-01A", "2027-01B"]);
+  it("numbers batches through the season, then the year", () => {
+    expect(batchNumber(1, 2027)).toBe("0127");
+    expect(batchNumber(12, 2027)).toBe("1227");
+    expect(nextBatchNumbers(2027, [], 2)).toEqual(["0127", "0227"]);
+    expect(nextBatchNumbers(2027, ["0127", "0227", "0526"], 2)).toEqual(["0327", "0427"]);
+    expect(nextBatchNumbers(2027, ["0927"], 1)).toEqual(["1027"]);
   });
 });

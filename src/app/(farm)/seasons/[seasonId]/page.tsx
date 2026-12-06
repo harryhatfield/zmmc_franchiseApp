@@ -90,8 +90,8 @@ export default async function SeasonPage({ params }: { params: Promise<{ seasonI
             Record a chick delivery
           </h2>
           <p className="mb-4 text-sm text-muted">
-            One delivery is one brood: usually {DEFAULT_CHICKS_PER_BROOD} chicks (two batches of 300 plus 10%), brooded
-            together for {DEFAULT_BROODING_DAYS} days.
+            One delivery is one brood: {DEFAULT_CHICKS_PER_BROOD} chicks unless you change it, brooded together for{" "}
+            {DEFAULT_BROODING_DAYS} days, then split into two batches for slaughter at 9 and 10 weeks.
           </p>
           <ActionForm action={createBroodAction} submitLabel="Save delivery">
             <input type="hidden" name="seasonId" value={season.id} />

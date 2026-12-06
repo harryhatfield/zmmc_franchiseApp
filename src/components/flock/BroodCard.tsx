@@ -43,7 +43,7 @@ export function BroodCard({ brood, today }: { brood: BroodSummary; today: string
                 Batch {b.code}
               </Link>
               <span className="text-sm text-muted">
-                {formatCount(b.chicksPlaced)} birds, {BATCH_STAGE_LABELS[b.stage]}
+                {formatCount(b.chicksPlaced)} birds, {b.growOutWeeks} weeks, {BATCH_STAGE_LABELS[b.stage]}
               </span>
             </li>
           ))}

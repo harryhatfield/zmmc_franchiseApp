@@ -77,9 +77,9 @@ beforeAll(async () => {
   const inserted = await db
     .insert(batches)
     .values([
-      { farmId: farmA, seasonId: seasonA2026.id, broodId: broodRows[0].id, code: "A-2026-01", breed: "hubbard_787", chicksPlaced: 330, createdBy: owner.userId },
-      { farmId: farmA, seasonId: seasonA2027.id, broodId: broodA, code: "A-2027-01", breed: "hubbard_787", chicksPlaced: 330, createdBy: owner.userId },
-      { farmId: farmB, seasonId: seasonB2027.id, broodId: broodB, code: "B-2027-01", breed: "hubbard_757", chicksPlaced: 330, createdBy: ownerB.userId },
+      { farmId: farmA, seasonId: seasonA2026.id, broodId: broodRows[0].id, code: "A-2026-01", breed: "hubbard_787", chicksPlaced: 330, growOutWeeks: 9, createdBy: owner.userId },
+      { farmId: farmA, seasonId: seasonA2027.id, broodId: broodA, code: "A-2027-01", breed: "hubbard_787", chicksPlaced: 330, growOutWeeks: 9, createdBy: owner.userId },
+      { farmId: farmB, seasonId: seasonB2027.id, broodId: broodB, code: "B-2027-01", breed: "hubbard_757", chicksPlaced: 330, growOutWeeks: 9, createdBy: ownerB.userId },
     ])
     .returning();
   batchA = inserted[1].id;

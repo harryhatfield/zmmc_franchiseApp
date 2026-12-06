@@ -13,9 +13,10 @@ import {
   birdsAvailableToSplit,
   broodSplitDueDate,
   broodingDay,
+  slaughterDate,
 } from "@/lib/flock";
-import { formatCount, formatDate, formatPercent } from "@/lib/format";
-import { getBrood } from "@/server/data";
+import { formatCount, formatDate, formatDateWithDay, formatPercent } from "@/lib/format";
+import { getBrood, getFarm } from "@/server/data";
 import { MAX_BATCHES_PER_BROOD } from "@/server/data/broods";
 import { orNotFound, routeId } from "@/server/pages";
 import { canEnterSeasonRecords } from "@/server/permissions";
@@ -29,7 +30,9 @@ const BREEDS = Object.entries(BREED_LABELS).map(([value, label]) => ({ value, la
 export default async function BroodPage({ params }: { params: Promise<{ broodId: string }> }) {
   const user = await requireFarmUser();
   const broodId = routeId((await params).broodId);
-  const { brood, season } = await orNotFound(getBrood(getDb(), user, broodId));
+  const db = getDb();
+  const { brood, season } = await orNotFound(getBrood(db, user, broodId));
+  const farm = await getFarm(db, user, brood.farmId);
   const today = todayInLondon();
   const due = broodSplitDueDate(brood.arrivalDate, brood.broodingDays);
   const day = broodingDay(brood.arrivalDate, today);
@@ -80,7 +83,11 @@ export default async function BroodPage({ params }: { params: Promise<{ broodId:
                   Batch {b.code}
                 </Link>
                 <span className="text-sm text-muted">
-                  {formatCount(b.chicksPlaced)} birds, {BATCH_STAGE_LABELS[b.stage]}
+                  {formatCount(b.chicksPlaced)} birds, {b.growOutWeeks} weeks
+                  {b.targetSlaughterWeek
+                    ? `, ${formatDateWithDay(slaughterDate(b.targetSlaughterWeek, farm.slaughterWeekday))}`
+                    : ""}
+                  . {BATCH_STAGE_LABELS[b.stage]}
                 </span>
               </li>
             ))}
@@ -94,13 +101,15 @@ export default async function BroodPage({ params }: { params: Promise<{ broodId:
             Split into batches
           </h2>
           <p className="mb-4 text-sm text-muted">
-            When brooding ends, record how many birds go into each batch. This can only be done once, so check the
-            numbers first.
+            When brooding ends, record how many birds go into each batch and their slaughter age (9 and 10 weeks
+            unless you change it). This can only be done once, so check the numbers first.
           </p>
           <SplitForm
             action={splitBroodAction}
             broodId={brood.id}
             available={available}
+            arrivalDate={brood.arrivalDate}
+            slaughterWeekday={farm.slaughterWeekday}
             defaultSplitDate={today < due ? due : today}
             defaultBatches={BATCHES_PER_BROOD}
             maxBatches={MAX_BATCHES_PER_BROOD}

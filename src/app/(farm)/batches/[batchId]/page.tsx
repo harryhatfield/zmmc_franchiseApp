@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ActionForm, Field, SelectField, TextAreaField } from "@/components/forms";
+import { ActionForm, SelectField, TextAreaField } from "@/components/forms";
 import { cardClass, linkClass } from "@/components/ui";
 import { getDb } from "@/db/client";
-import { weekdayName } from "@/lib/dates";
-import { BATCH_STAGE_LABELS, BREED_LABELS, slaughterDate } from "@/lib/flock";
+import { BATCH_STAGE_LABELS, BREED_LABELS, GROW_OUT_WEEK_OPTIONS, slaughterDate, targetSlaughterWeekFor } from "@/lib/flock";
 import { formatCount, formatDate, formatDateWithDay, formatPercent } from "@/lib/format";
 import { getBatch } from "@/server/data";
 import { orNotFound, routeId } from "@/server/pages";
@@ -41,7 +40,10 @@ export default async function BatchPage({ params }: { params: Promise<{ batchId:
         <Item label="Breed" value={BREED_LABELS[batch.breed]} />
         <Item label="Chicks arrived" value={batch.arrivalDate ? formatDate(batch.arrivalDate) : "Not recorded"} />
         <Item label="Out to pasture" value={brood.splitDate ? formatDate(brood.splitDate) : "Not recorded"} />
-        <Item label="Target slaughter" value={slaughterOn ? formatDateWithDay(slaughterOn) : "Not set"} />
+        <Item
+          label="Target slaughter"
+          value={slaughterOn ? `${formatDateWithDay(slaughterOn)} (${batch.growOutWeeks} weeks)` : "Not set"}
+        />
       </dl>
 
       {canEdit ? (
@@ -52,12 +54,17 @@ export default async function BatchPage({ params }: { params: Promise<{ batchId:
           <ActionForm action={updateBatchAction} submitLabel="Save">
             <input type="hidden" name="batchId" value={batch.id} />
             <SelectField label="Stage" name="stage" options={STAGES} defaultValue={batch.stage === "brooder" ? "pasture" : batch.stage} />
-            <Field
-              label="Target slaughter date"
-              name="targetSlaughterWeek"
-              type="date"
-              defaultValue={slaughterOn ?? ""}
-              hint={`Any day in the week works: it is saved as that week's ${weekdayName(slaughterWeekday)}, your slaughter day.`}
+            <SelectField
+              label="Slaughter age"
+              name="growOutWeeks"
+              defaultValue={String(batch.growOutWeeks)}
+              options={GROW_OUT_WEEK_OPTIONS.map((w) => ({
+                value: String(w),
+                label: batch.arrivalDate
+                  ? `${w} weeks, ${formatDateWithDay(slaughterDate(targetSlaughterWeekFor(batch.arrivalDate, w), slaughterWeekday))}`
+                  : `${w} weeks`,
+              }))}
+              hint="Dates use your farm's slaughter day, set in Settings."
             />
             <TextAreaField label="Notes (optional)" name="notes" defaultValue={batch.notes ?? ""} />
           </ActionForm>

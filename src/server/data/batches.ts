@@ -1,7 +1,7 @@
 import { and, asc, eq, getTableColumns, sql } from "drizzle-orm";
 import type { Db } from "@/db/connect";
 import { batches, broods, farms, mortalityEntries, seasons } from "@/db/schema";
-import { isIsoDate, mondayOf } from "@/lib/dates";
+import { isGrowOutWeeks, targetSlaughterWeekFor } from "@/lib/flock";
 import { type Actor, canViewSeason } from "../permissions";
 import { NotFoundError, ValidationError } from "./errors";
 import { resolveFarmScope } from "./scope";
@@ -56,12 +56,12 @@ export async function getBatch(db: Db, actor: Actor, batchId: string) {
 export type UpdateBatchInput = {
   batchId: string;
   stage: Exclude<BatchStage, "brooder">;
-  /** Any date in the target slaughter week, or null to clear it. Stored as that week's Monday. */
-  targetSlaughterWeek: string | null;
+  /** Slaughter age in weeks (9 to 12). The target slaughter week follows from the arrival date. */
+  growOutWeeks: number;
   notes?: string | null;
 };
 
-/** Set a batch's stage, target slaughter week and notes. */
+/** Set a batch's stage, slaughter age and notes. */
 export async function updateBatch(db: Db, actor: Actor, input: UpdateBatchInput) {
   const batch = await loadBatch(db, input.batchId);
   const season = await getSeasonForRecords(db, actor, batch.seasonId, {
@@ -70,15 +70,16 @@ export async function updateBatch(db: Db, actor: Actor, input: UpdateBatchInput)
     action: "farm_data.update",
   });
   if (season.farmId !== batch.farmId) throw new NotFoundError("Batch not found.");
-  if (input.targetSlaughterWeek && !isIsoDate(input.targetSlaughterWeek)) {
-    throw new ValidationError("Enter a valid target slaughter date.");
+  if (!isGrowOutWeeks(input.growOutWeeks)) {
+    throw new ValidationError("Choose a slaughter age of 9, 10, 11 or 12 weeks.");
   }
 
   const [updated] = await db
     .update(batches)
     .set({
       stage: input.stage,
-      targetSlaughterWeek: input.targetSlaughterWeek ? mondayOf(input.targetSlaughterWeek) : null,
+      growOutWeeks: input.growOutWeeks,
+      targetSlaughterWeek: batch.arrivalDate ? targetSlaughterWeekFor(batch.arrivalDate, input.growOutWeeks) : null,
       notes: input.notes?.trim() || null,
     })
     .where(eq(batches.id, batch.id))

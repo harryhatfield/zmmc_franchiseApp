@@ -138,7 +138,7 @@ describe("broods and batches", () => {
 
   it("does not let a farm user open another farm's brood", async () => {
     await expect(getBrood(db, ownerB, broodId)).rejects.toBeInstanceOf(ForbiddenError);
-    await expect(splitBrood(db, ownerB, { broodId, splitDate: "2027-02-09", batches: [{ chicksPlaced: 1 }] })).rejects.toBeInstanceOf(
+    await expect(splitBrood(db, ownerB, { broodId, splitDate: "2027-02-09", batches: [{ chicksPlaced: 1, growOutWeeks: 9 }] })).rejects.toBeInstanceOf(
       ForbiddenError,
     );
   });
@@ -163,7 +163,7 @@ describe("broods and batches", () => {
     const err = await splitBrood(db, owner, {
       broodId,
       splitDate: "2027-02-09",
-      batches: [{ chicksPlaced: 330 }, { chicksPlaced: 330 }],
+      batches: [{ chicksPlaced: 330, growOutWeeks: 9 }, { chicksPlaced: 330, growOutWeeks: 10 }],
     }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ValidationError);
     expect((err as Error).message).toContain("only 648 are alive");
@@ -171,30 +171,39 @@ describe("broods and batches", () => {
 
   it("rejects a split before arrival", async () => {
     await expect(
-      splitBrood(db, owner, { broodId, splitDate: "2027-01-20", batches: [{ chicksPlaced: 300 }] }),
+      splitBrood(db, owner, { broodId, splitDate: "2027-01-20", batches: [{ chicksPlaced: 300, growOutWeeks: 9 }] }),
     ).rejects.toBeInstanceOf(ValidationError);
   });
 
-  it("splits a brood into lettered batches once", async () => {
+  it("rejects a slaughter age outside 9 to 12 weeks", async () => {
+    await expect(
+      splitBrood(db, owner, { broodId, splitDate: "2027-02-09", batches: [{ chicksPlaced: 300, growOutWeeks: 8 }] }),
+    ).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it("splits a brood once, numbering batches in slaughter order", async () => {
     const made = await splitBrood(db, staff, {
       broodId,
       splitDate: "2027-02-09",
+      // Given oldest first: still numbered youngest first.
       batches: [
-        { chicksPlaced: 324, targetSlaughterWeek: "2027-03-24" },
-        { chicksPlaced: 324, targetSlaughterWeek: "2027-03-31" },
+        { chicksPlaced: 320, growOutWeeks: 10 },
+        { chicksPlaced: 324, growOutWeeks: 9 },
       ],
     });
-    expect(made.map((b) => b.code)).toEqual(["2027-01A", "2027-01B"]);
+    expect(made.map((b) => b.code)).toEqual(["0127", "0227"]);
+    expect(made.map((b) => b.growOutWeeks)).toEqual([9, 10]);
+    expect(made.map((b) => b.chicksPlaced)).toEqual([324, 320]);
     expect(made.map((b) => b.stage)).toEqual(["pasture", "pasture"]);
-    // Stored as the Monday of the target week.
-    expect(made.map((b) => b.targetSlaughterWeek)).toEqual(["2027-03-22", "2027-03-29"]);
+    // Arrived 26/01/2027: 9 weeks is the week of 29/03, 10 weeks the week of 05/04.
+    expect(made.map((b) => b.targetSlaughterWeek)).toEqual(["2027-03-29", "2027-04-05"]);
 
     const [stored] = await db.select().from(broods).where(eq(broods.id, broodId));
     expect(stored.status).toBe("split");
     expect(stored.splitDate).toBe("2027-02-09");
 
     await expect(
-      splitBrood(db, owner, { broodId, splitDate: "2027-02-09", batches: [{ chicksPlaced: 1 }] }),
+      splitBrood(db, owner, { broodId, splitDate: "2027-02-09", batches: [{ chicksPlaced: 1, growOutWeeks: 9 }] }),
     ).rejects.toBeInstanceOf(ValidationError);
     await expect(updateBrood(db, owner, { broodId, ...brood660(seasonA) })).rejects.toBeInstanceOf(ValidationError);
   });
@@ -202,11 +211,12 @@ describe("broods and batches", () => {
   it("lets only one of two simultaneous splits through", async () => {
     const brood = await createBrood(db, owner, { ...brood660(seasonA), arrivalDate: "2027-02-23" });
     const attempt = () =>
-      splitBrood(db, owner, { broodId: brood.id, splitDate: "2027-03-09", batches: [{ chicksPlaced: 330 }, { chicksPlaced: 330 }] });
+      splitBrood(db, owner, { broodId: brood.id, splitDate: "2027-03-09", batches: [{ chicksPlaced: 330, growOutWeeks: 9 }, { chicksPlaced: 330, growOutWeeks: 10 }] });
     const results = await Promise.allSettled([attempt(), attempt()]);
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
     const { brood: stored } = await getBrood(db, owner, brood.id);
-    expect(stored.batches).toHaveLength(2);
+    // The season's numbering carries on from the first brood.
+    expect(stored.batches.map((b) => b.code)).toEqual(["0327", "0427"]);
   });
 
   it("lists broods with their batches and brooding deaths", async () => {
@@ -228,12 +238,16 @@ describe("broods and batches", () => {
     const { brood } = await getBrood(db, owner, broodId);
     const batchId = brood.batches[0].id;
     await expect(
-      updateBatch(db, ownerB, { batchId, stage: "processed", targetSlaughterWeek: null }),
+      updateBatch(db, ownerB, { batchId, stage: "processed", growOutWeeks: 9 }),
     ).rejects.toBeInstanceOf(ForbiddenError);
 
-    const updated = await updateBatch(db, staff, { batchId, stage: "processed", targetSlaughterWeek: "2027-03-26" });
+    const updated = await updateBatch(db, staff, { batchId, stage: "processed", growOutWeeks: 11 });
     expect(updated.stage).toBe("processed");
-    expect(updated.targetSlaughterWeek).toBe("2027-03-22");
+    expect(updated.growOutWeeks).toBe(11);
+    expect(updated.targetSlaughterWeek).toBe("2027-04-12");
+    await expect(updateBatch(db, staff, { batchId, stage: "pasture", growOutWeeks: 13 })).rejects.toBeInstanceOf(
+      ValidationError,
+    );
 
     const detail = await getBatch(db, owner, batchId);
     expect(detail.slaughterWeekday).toBe(2);

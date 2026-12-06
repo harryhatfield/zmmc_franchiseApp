@@ -1,8 +1,8 @@
 import { and, asc, eq, getTableColumns, inArray, isNull, sql } from "drizzle-orm";
 import type { Db } from "@/db/connect";
 import { batches, broods, mortalityEntries, seasons } from "@/db/schema";
-import { isIsoDate, mondayOf } from "@/lib/dates";
-import { batchCodes, birdsAvailableToSplit, nextBroodCode } from "@/lib/flock";
+import { isIsoDate } from "@/lib/dates";
+import { birdsAvailableToSplit, isGrowOutWeeks, nextBatchNumbers, nextBroodCode, targetSlaughterWeekFor } from "@/lib/flock";
 import { type Actor, canViewSeason } from "../permissions";
 import { NotFoundError, ValidationError, isUniqueViolation } from "./errors";
 import { resolveFarmScope } from "./scope";
@@ -177,15 +177,18 @@ export async function updateBrood(db: Db, actor: Actor, input: UpdateBroodInput)
 export type SplitBroodInput = {
   broodId: string;
   splitDate: string;
-  batches: { chicksPlaced: number; targetSlaughterWeek?: string | null }[];
+  /** One entry per batch: birds moved in, and slaughter age in weeks (9 to 12). */
+  batches: { chicksPlaced: number; growOutWeeks: number }[];
 };
 
 /**
  * Move a brood's birds into batches. Batch sizes may not add up to more than the
  * birds still alive (delivered minus brooding deaths). Done once: the brood is then fixed.
+ * Batches are numbered on through the season in slaughter order (0127, 0227 ...),
+ * the youngest slaughter age first.
  */
 export async function splitBrood(db: Db, actor: Actor, input: SplitBroodInput): Promise<Batch[]> {
-  const { brood } = await getBroodForRecords(db, actor, input.broodId, "farm_data.create");
+  const { brood, season } = await getBroodForRecords(db, actor, input.broodId, "farm_data.create");
   if (brood.status !== "brooding") throw new ValidationError("This brood has already been split.");
 
   if (!isIsoDate(input.splitDate)) throw new ValidationError("Enter a valid split date.");
@@ -197,11 +200,8 @@ export async function splitBrood(db: Db, actor: Actor, input: SplitBroodInput): 
     if (!Number.isInteger(b.chicksPlaced) || b.chicksPlaced < 1) {
       throw new ValidationError("Each batch needs at least 1 bird.");
     }
-    if (b.targetSlaughterWeek && !isIsoDate(b.targetSlaughterWeek)) {
-      throw new ValidationError("Enter a valid target slaughter date.");
-    }
-    if (b.targetSlaughterWeek && b.targetSlaughterWeek < input.splitDate) {
-      throw new ValidationError("A target slaughter date cannot be before the split.");
+    if (!isGrowOutWeeks(b.growOutWeeks)) {
+      throw new ValidationError("Choose a slaughter age of 9, 10, 11 or 12 weeks.");
     }
   }
 
@@ -219,39 +219,50 @@ export async function splitBrood(db: Db, actor: Actor, input: SplitBroodInput): 
     );
   }
 
-  const codes = batchCodes(brood.code, input.batches.length);
-  const rows = input.batches.map(
+  // Youngest slaughter age first, so batch numbers follow slaughter order.
+  const ordered = [...input.batches].sort((a, b) => a.growOutWeeks - b.growOutWeeks);
+  const existing = await db.select({ code: batches.code }).from(batches).where(eq(batches.farmId, brood.farmId));
+  const codes = nextBatchNumbers(season.year, existing.map((r) => r.code), ordered.length);
+  const rows = ordered.map(
     (b, i) =>
-      sql`(${codes[i]}::text, ${b.chicksPlaced}::int, ${b.targetSlaughterWeek ? mondayOf(b.targetSlaughterWeek) : null}::date, ${i}::int)`,
+      sql`(${codes[i]}::text, ${b.chicksPlaced}::int, ${b.growOutWeeks}::int, ${targetSlaughterWeekFor(brood.arrivalDate, b.growOutWeeks)}::date, ${i}::int)`,
   );
 
   // One statement, so it is atomic on every driver (Neon's HTTP driver has no interactive
   // transactions): claim the brood only if it is still brooding, and create the batches only if
   // the claim succeeded. A second split, even at the same moment, claims nothing and creates nothing.
-  const result: unknown = await db.execute(sql`
+  let result: unknown;
+  try {
+    result = await db.execute(sql`
     with claimed as (
       update ${broods}
       set status = 'split', split_date = ${input.splitDate}::date
       where id = ${brood.id} and status = 'brooding'
       returning id, farm_id, season_id, breed, arrival_date
     ),
-    new_batches (code, chicks_placed, target_slaughter_week, position) as (
+    new_batches (code, chicks_placed, grow_out_weeks, target_slaughter_week, position) as (
       values ${sql.join(rows, sql`, `)}
     )
     insert into ${batches}
-      (farm_id, season_id, brood_id, code, breed, chicks_placed, arrival_date, target_slaughter_week, stage, created_by)
-    select c.farm_id, c.season_id, c.id, n.code, c.breed, n.chicks_placed, c.arrival_date, n.target_slaughter_week,
+      (farm_id, season_id, brood_id, code, breed, chicks_placed, arrival_date, grow_out_weeks, target_slaughter_week, stage, created_by)
+    select c.farm_id, c.season_id, c.id, n.code, c.breed, n.chicks_placed, c.arrival_date, n.grow_out_weeks, n.target_slaughter_week,
       'pasture', ${actor.userId}
     from claimed c cross join new_batches n
     order by n.position
     returning id
   `);
+  } catch (error) {
+    if (isUniqueViolation(error)) throw new ValidationError("Another batch was numbered at the same moment. Please try again.");
+    throw error;
+  }
   // node-postgres and PGlite return { rows }, neon-http returns the rows themselves.
   const returned = (
     result && typeof result === "object" && "rows" in result ? (result as { rows: unknown[] }).rows : result
   ) as { id: string }[];
   const ids = returned.map((r) => r.id);
   if (ids.length === 0) throw new ValidationError("This brood has already been split.");
+  // A batch number taken at the same moment by another split fails the unique index above,
+  // so the statement (and the split) is rolled back; the farmer can simply try again.
 
   return db.select().from(batches).where(inArray(batches.id, ids)).orderBy(asc(batches.code));
 }

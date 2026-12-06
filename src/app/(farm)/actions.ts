@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { isIsoDate } from "@/lib/dates";
+import { isGrowOutWeeks } from "@/lib/flock";
 import { type ActionState, actionError, formObject, zodError } from "@/server/actions";
 import {
   createBrood,
@@ -26,6 +27,9 @@ const wholeNumber = (label: string, min: number, max: number) =>
     .int(`${label} must be a whole number.`)
     .min(min, `${label} must be at least ${min}.`)
     .max(max, `${label} must be ${max} or less.`);
+const growOutWeeks = z.coerce
+  .number({ error: "Choose a slaughter age." })
+  .refine(isGrowOutWeeks, "Choose a slaughter age of 9, 10, 11 or 12 weeks.");
 const breed = z.enum(["hubbard_787", "hubbard_757"], { error: "Choose a breed." });
 const notes = z.string().max(2000, "Notes must be 2000 characters or less.").optional();
 
@@ -131,17 +135,16 @@ export async function splitBroodAction(_prev: ActionState, formData: FormData): 
   const parsed = splitSchema.safeParse(values);
   if (!parsed.success) return zodError(parsed.error);
 
-  const batches: { chicksPlaced: number; targetSlaughterWeek: string | null }[] = [];
+  const batches: { chicksPlaced: number; growOutWeeks: number }[] = [];
   for (let i = 0; i < parsed.data.batchCount; i++) {
-    const letter = String.fromCharCode(65 + i);
     const row = z
       .object({
-        chicks: wholeNumber(`Birds in batch ${letter}`, 1, MAX_CHICKS_PER_BROOD),
-        target: optionalIsoDate(`Enter a valid target slaughter date for batch ${letter}.`),
+        chicks: wholeNumber(`Birds in batch ${i + 1}`, 1, MAX_CHICKS_PER_BROOD),
+        weeks: growOutWeeks,
       })
-      .safeParse({ chicks: values[`chicks_${i}`], target: values[`target_${i}`] });
+      .safeParse({ chicks: values[`chicks_${i}`], weeks: values[`weeks_${i}`] });
     if (!row.success) return zodError(row.error);
-    batches.push({ chicksPlaced: row.data.chicks, targetSlaughterWeek: row.data.target ?? null });
+    batches.push({ chicksPlaced: row.data.chicks, growOutWeeks: row.data.weeks });
   }
 
   try {
@@ -158,7 +161,7 @@ export async function splitBroodAction(_prev: ActionState, formData: FormData): 
 const updateBatchSchema = z.object({
   batchId: z.uuid(),
   stage: z.enum(["pasture", "processed", "closed"], { error: "Choose a stage." }),
-  targetSlaughterWeek: optionalIsoDate("Enter a valid target slaughter date."),
+  growOutWeeks,
   notes,
 });
 
@@ -167,10 +170,7 @@ export async function updateBatchAction(_prev: ActionState, formData: FormData):
   const parsed = updateBatchSchema.safeParse(formObject(formData));
   if (!parsed.success) return zodError(parsed.error);
   try {
-    await updateBatch(getDb(), user, {
-      ...parsed.data,
-      targetSlaughterWeek: parsed.data.targetSlaughterWeek ?? null,
-    });
+    await updateBatch(getDb(), user, parsed.data);
   } catch (error) {
     return actionError(error);
   }

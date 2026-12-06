@@ -1,10 +1,11 @@
-import { addDays, dayInWeek, daysBetween } from "./dates";
+import { addDays, dayInWeek, daysBetween, mondayOf } from "./dates";
 
 /**
- * 2027 season figures from ZMMC: batches of 300 birds with a 10% over order,
- * delivered to each farm as a brood of two batches (660 chicks) every two weeks,
- * brooded together for two weeks, then split into batches for pasture.
- * These are defaults for forms. Every value can be changed per brood.
+ * 2027 season figures from ZMMC: each farm gets a chick delivery (a brood) of 660
+ * every two weeks (two batches of 300 plus a 10% over order). The brood is brooded
+ * together for two weeks, then split into two batches for pasture, slaughtered at
+ * 9 and 10 weeks old by default (11 and 12 weeks can be chosen instead).
+ * These are defaults for forms. The farmer can change every value.
  */
 export const BATCH_TARGET_BIRDS = 300;
 export const OVER_ORDER_PERCENT = 10;
@@ -13,6 +14,26 @@ export const DEFAULT_BROODING_DAYS = 14;
 export const DELIVERY_INTERVAL_DAYS = 14;
 export const DEFAULT_CHICKS_PER_BATCH = Math.round((BATCH_TARGET_BIRDS * (100 + OVER_ORDER_PERCENT)) / 100); // 330
 export const DEFAULT_CHICKS_PER_BROOD = DEFAULT_CHICKS_PER_BATCH * BATCHES_PER_BROOD; // 660
+
+/** Slaughter age in weeks from arrival. The first batch of a brood defaults to 9, the second to 10. */
+export const GROW_OUT_WEEK_OPTIONS = [9, 10, 11, 12] as const;
+export type GrowOutWeeks = (typeof GROW_OUT_WEEK_OPTIONS)[number];
+export const DEFAULT_GROW_OUT_WEEKS: readonly GrowOutWeeks[] = [9, 10];
+
+export function isGrowOutWeeks(n: number): n is GrowOutWeeks {
+  return (GROW_OUT_WEEK_OPTIONS as readonly number[]).includes(n);
+}
+
+/** Default grow-out for the batch at `index` in a split: 9, 10, then 11, 12. */
+export function defaultGrowOutWeeks(index: number): GrowOutWeeks {
+  const n = DEFAULT_GROW_OUT_WEEKS[0] + index;
+  return isGrowOutWeeks(n) ? n : GROW_OUT_WEEK_OPTIONS[GROW_OUT_WEEK_OPTIONS.length - 1];
+}
+
+/** The target slaughter week (its Monday) for chicks that arrived on `arrivalDate`. */
+export function targetSlaughterWeekFor(arrivalDate: string, growOutWeeks: number): string {
+  return mondayOf(addDays(arrivalDate, growOutWeeks * 7));
+}
 
 export const BREED_LABELS = {
   hubbard_787: "Hubbard 787",
@@ -81,7 +102,24 @@ export function nextBroodCode(year: number, existingCodes: string[]): string {
   return `${prefix}${String(next).padStart(2, "0")}`;
 }
 
-/** Batch codes for a brood: "2027-01A", "2027-01B", ... */
-export function batchCodes(broodCode: string, count: number): string[] {
-  return Array.from({ length: count }, (_, i) => `${broodCode}${String.fromCharCode(65 + i)}`);
+/**
+ * Batch numbers run through the season in slaughter order, followed by the
+ * two-digit year: 0127 is the first batch of 2027, 0227 the second, and so on.
+ */
+export function batchNumber(sequence: number, year: number): string {
+  return `${String(sequence).padStart(2, "0")}${String(year % 100).padStart(2, "0")}`;
+}
+
+/** The sequence part of a batch number for `year`, or null if it belongs to another year. */
+export function batchSequence(code: string, year: number): number | null {
+  const yy = String(year % 100).padStart(2, "0");
+  if (!/^\d{4,}$/.test(code) || !code.endsWith(yy)) return null;
+  return Number.parseInt(code.slice(0, -2), 10);
+}
+
+/** The next `count` batch numbers for `year`, after those already used. */
+export function nextBatchNumbers(year: number, existingCodes: string[], count: number): string[] {
+  const used = existingCodes.map((c) => batchSequence(c, year)).filter((n): n is number => n !== null);
+  const start = (used.length ? Math.max(...used) : 0) + 1;
+  return Array.from({ length: count }, (_, i) => batchNumber(start + i, year));
 }
