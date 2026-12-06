@@ -1,0 +1,87 @@
+# ZMMC franchisee platform
+
+The Zero Miles Meat Company franchisee dashboard and franchisor admin panel.
+Production: https://app.zmmc.co.uk · Staging: https://staging.zmmc.co.uk
+
+Project brief and working rules: [`CLAUDE.md`](CLAUDE.md). Build status: [`PROGRESS.md`](PROGRESS.md).
+
+## Stack
+
+Next.js (App Router, TypeScript strict) on Node 22 · Neon Postgres with Drizzle ORM ·
+Auth.js v5 magic links through Resend, database sessions · React Email · Tailwind CSS ·
+Zod · Vitest and Playwright. Hosted on Hostinger, DNS on Cloudflare.
+
+## Local setup
+
+Requires Node 22 and npm.
+
+```bash
+npm install
+cp .env.example .env.local
+```
+
+Fill in `.env.local`:
+
+- `NEXT_PUBLIC_APP_URL` and `AUTH_URL`: `http://localhost:3000`
+- `APP_ENV`: `development`
+- `DATABASE_URL` / `DATABASE_URL_UNPOOLED`: the Neon `dev` branch (pooled / direct)
+- `AUTH_SECRET`: run `npx auth secret`
+- `EMAIL_FROM`, `EMAIL_REPLY_TO`: as in `.env.example`
+- `RESEND_API_KEY`: leave empty to print emails (including sign in links) to the terminal
+- `SEED_ADMIN_EMAILS`: your email, to create your admin account
+- `SEED_FARM_USERS` (optional): `email=Berkshire Broilers` to create a farm owner for testing
+
+Then:
+
+```bash
+npm run db:migrate
+npm run db:seed
+npm run dev
+```
+
+Open http://localhost:3000, enter your email, and use the link printed in the terminal.
+
+## Scripts
+
+| Script | What it does |
+| --- | --- |
+| `npm run dev` | Development server |
+| `npm run build` / `npm run start` | Production build and server (`start` honours `PORT`) |
+| `npm run lint` / `npm run typecheck` | ESLint / TypeScript |
+| `npm test` | Vitest: permission rules, farm scoping against an in-memory Postgres with the real migrations, env validation |
+| `npm run test:e2e` | Playwright against a built app (`npm run build` first). Set `E2E_BASE_URL` to test a deployed site |
+| `npm run db:generate` | Generate a SQL migration from schema changes in `src/db/schema` |
+| `npm run db:migrate` | Apply migrations using `DATABASE_URL_UNPOOLED` |
+| `npm run db:studio` | Drizzle Studio |
+| `npm run db:seed` | Create the trial farms and seed users (safe to re-run) |
+| `npm run email:dev` | Preview email templates on http://localhost:3001 |
+
+## Layout
+
+```
+src/app/(auth)/login     sign in, check email
+src/app/(farm)/dashboard franchisee dashboard (farm_owner, farm_staff)
+src/app/(admin)/admin    ZMMC admin panel (zmmc_admin, zmmc_ops)
+src/app/api/health       health check
+src/auth.ts              Auth.js config (invite only)
+src/proxy.ts             redirects signed out visitors to /login
+src/db/schema            Drizzle schema; migrations in drizzle/
+src/server/permissions.ts role rules (pure, unit tested)
+src/server/data          data access layer: every farm-owned query is scoped here
+src/lib/env.ts           environment validation
+src/lib/email/send.ts    the only way to send email
+src/emails               React Email templates
+```
+
+## Access rules
+
+Farm users are pinned to their own `farm_id` in `src/server/data/scope.ts`, whatever the
+page asks for. ZMMC staff can open any farm, and each access writes to `audit_log`.
+Route group layouts send farm users to `/dashboard` and ZMMC staff to `/admin`.
+
+## Deploying
+
+See [`docs/deploy.md`](docs/deploy.md) (Hostinger, Neon, Resend, Cloudflare, migrations)
+and [`docs/cloudflare.md`](docs/cloudflare.md) (DNS records). Feature branches go by pull
+request into `staging`, then `staging` is merged into `main`. No production deploys Monday
+to Wednesday in the growing season.
