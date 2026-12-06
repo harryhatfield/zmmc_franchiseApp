@@ -111,4 +111,4 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
   - **Finish slaughter** stops new birds (can be reopened) and can mark the batch processed. Fridge readings carry on.
   - **Packaging day** links to its slaughter day (taking its batch) and shows slaughtered, unfit and fit birds against birds weighed.
   - To confirm with Maciej: the list of unfit reasons.
-- [ ] Library
+- [ ] Library: **deferred** (Harry, 06/12/2026). Not part of the January 2027 launch; to be built for the pre-2028 roll out. The `library_documents` table stays in the schema, unused.
