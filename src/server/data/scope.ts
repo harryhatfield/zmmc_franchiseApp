@@ -7,7 +7,9 @@ import { ForbiddenError } from "./errors";
  * Resolves the farm a query may touch.
  *
  * - Farm users are always pinned to their own farm. Asking for another farm throws.
- * - ZMMC staff must name a farm, and each access is written to audit_log.
+ * - ZMMC staff must name a farm, and each access is written to audit_log. When a ZMMC
+ *   user is viewing a farm's portal ("view as farmer portal"), their actor carries that
+ *   farm's id, which counts as naming it.
  *
  * Every farm-owned read and write in src/server/data goes through this.
  */
@@ -18,6 +20,7 @@ export async function resolveFarmScope(
   audit: { entity: string; entityId?: string; action?: string },
 ): Promise<string> {
   if (isZmmcRole(actor.role)) {
+    requestedFarmId ??= actor.farmId ?? undefined;
     if (!requestedFarmId) throw new ForbiddenError("A farm must be chosen.");
     await db.insert(auditLog).values({
       actorId: actor.userId,

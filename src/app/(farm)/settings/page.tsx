@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { FarmProfileFields } from "@/components/FarmProfileFields";
 import { ActionForm, SelectField } from "@/components/forms";
 import { SignedInAs } from "@/components/AppShell";
 import { cardClass } from "@/components/ui";
@@ -7,7 +8,7 @@ import { WEEKDAY_NAMES, weekdayName } from "@/lib/dates";
 import { getFarm } from "@/server/data";
 import { canManageFarmSettings } from "@/server/permissions";
 import { requireFarmUser } from "@/server/session";
-import { updateFarmSettingsAction } from "../actions";
+import { updateFarmProfileAction, updateFarmSettingsAction } from "../actions";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -34,6 +35,25 @@ export default async function SettingsPage() {
         ) : (
           <p className="text-base">
             {weekdayName(farm.slaughterWeekday)}. The farm owner can change this.
+          </p>
+        )}
+      </section>
+
+      <section aria-labelledby="farm-details" className={cardClass}>
+        <h2 id="farm-details" className="mb-1 font-serif text-2xl font-semibold text-teal">
+          Farm details
+        </h2>
+        {canManageFarmSettings(user, farm.id) ? (
+          <>
+            <p className="mb-4 text-sm text-muted">How ZMMC contacts the farm.</p>
+            <ActionForm action={updateFarmProfileAction} submitLabel="Save details" className="space-y-4">
+              <FarmProfileFields farm={farm} />
+            </ActionForm>
+          </>
+        ) : (
+          <p className="text-base">
+            {[farm.contactName, farm.contactPhone, farm.town].filter(Boolean).join(" · ") || "Not given yet."} The farm
+            owner can change these.
           </p>
         )}
       </section>

@@ -10,7 +10,7 @@ import type { Role } from "@/db/schema/enums";
 export type Actor = {
   userId: string;
   role: Role;
-  /** Null for ZMMC staff. */
+  /** Null for ZMMC staff, except while a ZMMC user is viewing a farm's portal (then that farm). */
   farmId: string | null;
 };
 

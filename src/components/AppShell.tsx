@@ -15,11 +15,14 @@ export function AppShell({
   user,
   farmName,
   nav,
+  banner,
   children,
 }: {
   user: SessionUser;
   farmName?: string | null;
   nav: NavItem[];
+  /** Shown under the header, such as the ZMMC "viewing a farm" notice. */
+  banner?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
@@ -58,6 +61,7 @@ export function AppShell({
           </ul>
         </nav>
       </header>
+      {banner}
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 pb-24 sm:pb-6">{children}</main>
 

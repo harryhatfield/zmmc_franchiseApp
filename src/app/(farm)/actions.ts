@@ -8,6 +8,9 @@ import { isIsoDate } from "@/lib/dates";
 import { isGrowOutWeeks } from "@/lib/flock";
 import { type ActionState, actionError, formObject, zodError } from "@/server/actions";
 import {
+  updateFarmProfile,
+  updateOwnName,
+  getFarm,
   correctMortality,
   updateSeasonPlan,
   createBrood,
@@ -279,4 +282,56 @@ export async function updateSeasonPlanAction(_prev: ActionState, formData: FormD
   }
   revalidatePath("/", "layout");
   return { ok: "Plan saved." };
+}
+
+// Farm details and first sign in
+
+const farmProfileSchema = z.object({
+  contactName: z.string({ error: "Enter the contact name." }).max(120),
+  contactPhone: z.string({ error: "Enter a phone number." }).max(40),
+  contactEmail: z.string({ error: "Enter a contact email." }).max(254),
+  addressLine1: z.string({ error: "Enter the address." }).max(200),
+  addressLine2: z.string().max(200).optional(),
+  town: z.string({ error: "Enter the town." }).max(120),
+  postcode: z.string({ error: "Enter the postcode." }).max(10),
+});
+
+export async function updateFarmProfileAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireFarmUser();
+  const parsed = farmProfileSchema.safeParse(formObject(formData));
+  if (!parsed.success) return zodError(parsed.error);
+  try {
+    await updateFarmProfile(getDb(), user, parsed.data);
+  } catch (error) {
+    return actionError(error);
+  }
+  revalidatePath("/", "layout");
+  return { ok: "Farm details saved." };
+}
+
+const welcomeSchema = z.object({
+  name: z.string({ error: "Enter your name." }).min(2, "Enter your name.").max(120),
+});
+
+/** First sign in: the user's name, and for an owner the farm's details. */
+export async function completeWelcomeAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireFarmUser();
+  if (user.viewingAsZmmc) return { error: "ZMMC staff cannot complete a farmer's first sign in." };
+  const fields = formObject(formData);
+  const parsedName = welcomeSchema.safeParse(fields);
+  if (!parsedName.success) return zodError(parsedName.error);
+  const db = getDb();
+  try {
+    if (user.role === "farm_owner") {
+      const parsed = farmProfileSchema.safeParse(fields);
+      if (!parsed.success) return zodError(parsed.error);
+      await updateFarmProfile(db, user, parsed.data);
+    }
+    await updateOwnName(db, user, parsedName.data.name);
+    await getFarm(db, user, user.farmId);
+  } catch (error) {
+    return actionError(error);
+  }
+  revalidatePath("/", "layout");
+  redirect("/dashboard");
 }
