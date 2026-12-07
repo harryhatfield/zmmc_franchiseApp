@@ -57,7 +57,7 @@ export async function networkDashboard(db: Db, actor: Actor, opts: { weeks?: num
   if (!canAccessAdminPanel(actor)) throw new ForbiddenError();
   const today = opts.today ?? todayInLondon();
   const threshold = await getMortalityAlertBps(db);
-  const farmRows = await db.select().from(farms).where(ne(farms.status, "left")).orderBy(asc(farms.name));
+  const farmRows = await db.select().from(farms).where(ne(farms.status, "archived")).orderBy(asc(farms.name));
 
   const weekMap = new Map<string, FarmWeek[]>();
   const mortality: FarmMortality[] = [];

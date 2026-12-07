@@ -185,7 +185,7 @@ important.
 | Role | Scope |
 | --- | --- |
 | `zmmc_admin` | Everything, every farm, user management, fee settings |
-| `zmmc_ops` | All farms' operational data, tickets, advice. No fee settings |
+| `zmmc_ops` | All farms' data including prices, invoices, fees and pipeline (Harry, 07/12/2026), tickets, advice. No fee settings |
 | `farm_owner` | Their own farm only, everything including prices and money |
 | `farm_staff` | Their own farm only, current season. Can enter records. No prices, P&L, pipeline or invoices |
 

@@ -12,3 +12,5 @@ export * from "./packaging";
 export * from "./slaughter";
 export * from "./standing-orders";
 export * from "./network";
+export * from "./fees";
+export * from "./pipeline";

@@ -39,6 +39,12 @@ export default async function PackagingPage() {
             <Link href="/sales/prices" className={linkClass}>
               Prices and invoicing
             </Link>
+            <Link href="/sales/pipeline" className={linkClass}>
+              Sales pipeline
+            </Link>
+            <Link href="/fees" className={linkClass}>
+              Fees
+            </Link>
           </p>
         ) : (
           <p className="text-sm">

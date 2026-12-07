@@ -23,12 +23,8 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
 
 ## Decisions needed from Harry
 
-
-1. **Fee base**: which figure do the 6% MSF and 1% Marketing Levy apply to (for example gross sales excluding VAT)? Needed for fee statements, not for Phase 1a.
-2. **Farm status values**: I used `onboarding`, `active`, `paused`, `left`. Confirm or replace.
-3. **zmmc_ops and money**: can ops see prices, P&L and invoices? Currently no (section 6 says operational data only).
-4. **Owners inviting owners**: can a farm owner invite another `farm_owner` for their farm, or only `farm_staff`? Currently both.
-5. **Who changes the mortality threshold**: I made it `zmmc_admin` only, like fee settings. Should `zmmc_ops` be able to change it too?
+- None open. Maciej still to confirm the unfit reasons list (see Slaughter day).
+- **Set fee farms**: no farm uses the `set_fee` model yet. Their statements show the Marketing Levy only, with the fee "by agreement". Tell me the amount and how often if one is needed.
 
 ## Decided
 
@@ -38,6 +34,13 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
 
 - **Fees**: 6% Management Service Fee (MSF) and 1% Marketing Levy. Both trial farms are on the `msf` model. Rates are stored per farm in basis points (`msf_rate_bps` 600, `marketing_levy_bps` 100), defaulting to these, editable by `zmmc_admin` only.
 - **ZMMC altering farm data**: `zmmc_ops` and `zmmc_admin` can enter and correct any farm's records and manage its seasons. Closed seasons stay read-only for everyone. Each ZMMC access is written to `audit_log`.
+- **Decisions of 07/12/2026 (Harry)**:
+  - Fee base: the 6% MSF and 1% Marketing Levy apply to total revenue, which the app takes as every invoice dated in the month. Chicken is zero-rated, so there is no VAT in it.
+  - Farm status values: onboarding, active, paused, archived ("left" renamed to "archived", migration `0007`).
+  - `zmmc_ops` see money (prices, invoices, fees, the sales pipeline) like `zmmc_admin`. Fee settings, farm status and network settings stay `zmmc_admin` only.
+  - Farm owners can invite another owner for their own farm (as built).
+  - The mortality alert threshold stays `zmmc_admin` only.
+  - Advice requests are support tickets: nothing separate to build.
 - **Mortality alert threshold**: 7%, one value for the whole network, stored in `network_settings.mortality_alert_bps` (700). Created by the seed.
 
 - **File uploads**: Neon object storage, one private bucket, `uploads`. Client in `src/lib/storage.ts`; no upload screens yet. Keys start with `farms/<farmId>/`. Files stay private and are served through the app with permission checks, never by public link.
@@ -123,4 +126,13 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
   - **Planned slaughters**, the next 8 slaughter weeks across all farms (each farm's current season). For each farm: slaughter day, birds expected, birds ordered (packed, loose, customers) and **birds still to sell**, red with "over" when more is ordered than expected. Expected birds come from batches on pasture (chicks placed less deaths) where there are any, then broods not yet split (alive, split across the grow-out weeks), then the season plan. Week totals show birds to sell and birds over separately, so one farm's over-order does not hide another farm's unsold birds.
   - **Mortality by farm**, season to date: chicks, deaths, mortality (red at the alert level), deaths in the last 7 days, birds alive, broods brooding and batches on pasture.
   - Every farm read for the dashboard is written to `audit_log`.
+- [x] **Franchise fee statements** (Vitest: 204 tests in total; browser walkthrough: 22 of 22 checks, with the sales pipeline). Migration `0007_fees_pipeline`.
+  - Farm: **Fees** (`/fees`, from Packing and the dashboard), owner and ZMMC only. The year's revenue, MSF, levy and fees in total; each month's revenue and fees (from the first month with an invoice), each month opening its invoices. Packed orders not yet invoiced are flagged: they count once invoiced. Earlier years can be chosen.
+  - Fees on each month's revenue, each rounded to the penny on the month total.
+  - Admin: **Franchise fees** on the Network dashboard: per farm, this month so far, last month and the year to date, with network totals. Each farm opens its statement (`/admin/fees/<farm>`), also linked from the farm's admin page. Reads audited per farm.
+- [x] **Sales pipeline** (`/sales/pipeline`, from Packing, Customers and the dashboard; owner and ZMMC only).
+  - A prospective customer: name or business, contact name, phone, email, address, where they came from, stage (new lead, contacted, interested, won, lost) and a next step with a date.
+  - Notes: dated, with who wrote them, newest first. Kept, not edited.
+  - The list puts next steps due today or earlier first (red when overdue), then each open stage; won and lost folded away. The farm dashboard shows open contacts and steps due.
+  - **Move to customers** makes a customer with the name, contact details and address, marks the contact won and links the two. The pipeline record and notes are kept. A name already used by a customer is refused.
 - [ ] Library: **deferred** (Harry, 06/12/2026). Not part of the January 2027 launch; to be built for the pre-2028 roll out. The `library_documents` table stays in the schema, unused.

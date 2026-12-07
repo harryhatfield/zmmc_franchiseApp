@@ -16,9 +16,12 @@ export default async function CustomersPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-sm">
+        <p className="flex flex-wrap gap-4 text-sm">
           <Link href="/packaging" className={linkClass}>
             Packing
+          </Link>
+          <Link href="/sales/pipeline" className={linkClass}>
+            Sales pipeline
           </Link>
         </p>
         <div className="mt-2 flex flex-wrap items-end justify-between gap-3">

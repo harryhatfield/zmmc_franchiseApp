@@ -36,5 +36,5 @@ export const FARM_STATUS_LABELS = {
   onboarding: "Onboarding",
   active: "Active",
   paused: "Paused",
-  left: "Left the network",
+  archived: "Archived",
 } as const;

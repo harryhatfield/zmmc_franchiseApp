@@ -44,7 +44,7 @@ export default async function CustomerPage({
       </div>
       {created ? (
         <p role="status" className="rounded-md border border-teal/30 bg-cream-50 px-3 py-2">
-          Customer added. Set their own prices below if they differ from the farm price list.
+          {created === "pipeline" ? "Moved from the sales pipeline." : "Customer added."} Set their own prices below if they differ from the farm price list.
         </p>
       ) : null}
 

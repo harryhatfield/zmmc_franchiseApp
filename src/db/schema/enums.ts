@@ -2,7 +2,7 @@ import { pgEnum } from "drizzle-orm/pg-core";
 
 export const roleEnum = pgEnum("role", ["zmmc_admin", "zmmc_ops", "farm_owner", "farm_staff"]);
 export const feeModelEnum = pgEnum("fee_model", ["msf", "set_fee"]);
-export const farmStatusEnum = pgEnum("farm_status", ["onboarding", "active", "paused", "left"]);
+export const farmStatusEnum = pgEnum("farm_status", ["onboarding", "active", "paused", "archived"]);
 export const seasonStatusEnum = pgEnum("season_status", ["planning", "active", "closed"]);
 export const breedEnum = pgEnum("breed", ["hubbard_787", "hubbard_757"]);
 export const broodStatusEnum = pgEnum("brood_status", ["brooding", "split"]);
@@ -31,3 +31,6 @@ export const unfitReasonEnum = pgEnum("unfit_reason", [
 
 /** How often a customer's planned order repeats: a one-off, every week, or every two weeks. */
 export const orderFrequencyEnum = pgEnum("order_frequency", ["once", "weekly", "fortnightly"]);
+
+/** Sales pipeline: where a prospective customer is. Won means they became a customer. */
+export const pipelineStageEnum = pgEnum("pipeline_stage", ["new", "contacted", "interested", "won", "lost"]);

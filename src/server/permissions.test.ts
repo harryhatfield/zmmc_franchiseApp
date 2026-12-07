@@ -66,7 +66,7 @@ describe("zmmc_admin: everything, every farm, user management, fee settings", ()
   });
 });
 
-describe("zmmc_ops: all farms' operational data, tickets, advice, no fee settings", () => {
+describe("zmmc_ops: all farms' data and money, tickets, advice, no fee settings", () => {
   it("accesses every farm's operational data", () => {
     expect(canAccessFarm(ops, FARM_A)).toBe(true);
     expect(canAccessFarm(ops, FARM_B)).toBe(true);
@@ -88,8 +88,8 @@ describe("zmmc_ops: all farms' operational data, tickets, advice, no fee setting
     expect(canManageAllUsers(ops)).toBe(false);
     expect(canInviteUser(ops, { role: "farm_staff", farmId: FARM_A })).toBe(false);
   });
-  it("does not see financials", () => {
-    expect(canViewFinancials(ops, FARM_A)).toBe(false);
+  it("sees financials, like admin", () => {
+    expect(canViewFinancials(ops, FARM_A)).toBe(true);
   });
   it("works tickets and edits the library", () => {
     expect(canWorkTicketQueue(ops)).toBe(true);

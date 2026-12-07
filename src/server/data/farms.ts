@@ -208,7 +208,7 @@ export async function updateFarmProfile(db: Db, actor: Actor, input: FarmProfile
   return farm;
 }
 
-/** Farm status (onboarding, active, paused, left): zmmc_admin only. */
+/** Farm status (onboarding, active, paused, archived): zmmc_admin only. */
 export async function setFarmStatus(db: Db, actor: Actor, input: { farmId: string; status: Farm["status"] }): Promise<Farm> {
   if (!canManageAllUsers(actor)) throw new ForbiddenError("Only a ZMMC admin can change a farm's status.");
   await resolveFarmScope(db, actor, input.farmId, { entity: "farm", entityId: input.farmId, action: "farm_data.update" });

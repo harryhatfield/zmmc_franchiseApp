@@ -62,12 +62,17 @@ export default async function AdminFarmPage({
         </p>
       ) : null}
 
-      <form action={viewAsFarmAction}>
-        <input type="hidden" name="farmId" value={farm.id} />
-        <button type="submit" className={primaryButtonClass}>
-          View as farmer portal
-        </button>
-      </form>
+      <div className="flex flex-wrap items-center gap-4">
+        <form action={viewAsFarmAction}>
+          <input type="hidden" name="farmId" value={farm.id} />
+          <button type="submit" className={primaryButtonClass}>
+            View as farmer portal
+          </button>
+        </form>
+        <Link href={`/admin/fees/${farm.id}`} className={linkClass}>
+          Franchise fees
+        </Link>
+      </div>
 
       <section aria-labelledby="details" className={cardClass}>
         <h2 id="details" className="mb-3 font-serif text-2xl font-semibold text-teal">

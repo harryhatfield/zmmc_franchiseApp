@@ -108,7 +108,7 @@ export async function updateFarmProfileAdminAction(_prev: ActionState, formData:
   return { ok: "Farm details saved." };
 }
 
-const statusSchema = z.object({ farmId: z.uuid(), status: z.enum(["onboarding", "active", "paused", "left"]) });
+const statusSchema = z.object({ farmId: z.uuid(), status: z.enum(["onboarding", "active", "paused", "archived"]) });
 
 export async function setFarmStatusAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const user = await requireZmmcUser();
