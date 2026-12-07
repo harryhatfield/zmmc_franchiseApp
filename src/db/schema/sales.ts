@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { boolean, check, date, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { users } from "./auth";
-import { orderFrequencyEnum, orderStatusEnum, productKindEnum } from "./enums";
+import { orderFrequencyEnum, orderStatusEnum, pipelineStageEnum, productKindEnum } from "./enums";
 import { farms } from "./farms";
 import { batches, seasons } from "./operations";
 import { slaughterDays } from "./slaughter";
@@ -311,4 +311,56 @@ export const invoiceLines = pgTable(
     sortOrder: integer("sort_order").notNull().default(0),
   },
   (t) => [index("invoice_lines_invoice_idx").on(t.invoiceId)],
+);
+
+/**
+ * Sales pipeline: a prospective customer the farm is talking to, with contact details and where
+ * they are. Moved to customers (customer_id set, stage won) once they buy. Owner and ZMMC only.
+ */
+export const pipelineContacts = pgTable(
+  "pipeline_contacts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    farmId: farmId(),
+    name: text("name").notNull(),
+    contactName: text("contact_name"),
+    email: text("email"),
+    phone: text("phone"),
+    addressLine1: text("address_line1"),
+    addressLine2: text("address_line2"),
+    town: text("town"),
+    postcode: text("postcode"),
+    // How they came to the farm, for example a farmers' market.
+    source: text("source"),
+    stage: pipelineStageEnum("stage").notNull().default("new"),
+    // The next thing to do and when, for example "Send price list" on 12/01/2027.
+    nextAction: text("next_action"),
+    nextActionDate: date("next_action_date"),
+    // Set when moved to customers.
+    customerId: uuid("customer_id").references(() => customers.id),
+    createdAt: createdAt(),
+    createdBy: createdBy(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }),
+    updatedBy: text("updated_by").references(() => users.id),
+  },
+  (t) => [
+    index("pipeline_contacts_farm_id_idx").on(t.farmId),
+    uniqueIndex("pipeline_contacts_customer_uq").on(t.customerId),
+  ],
+);
+
+/** A dated note on a pipeline contact: a call, a visit, what was said. Kept, never edited. */
+export const pipelineNotes = pgTable(
+  "pipeline_notes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    farmId: farmId(),
+    contactId: uuid("contact_id")
+      .notNull()
+      .references(() => pipelineContacts.id),
+    body: text("body").notNull(),
+    createdAt: createdAt(),
+    createdBy: createdBy(),
+  },
+  (t) => [index("pipeline_notes_contact_idx").on(t.contactId)],
 );

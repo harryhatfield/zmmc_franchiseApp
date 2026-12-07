@@ -5,8 +5,8 @@
  * Each farm stores its own rates (farms.msf_rate_bps, farms.marketing_levy_bps),
  * defaulting to these, so a farm can be changed later without a code change.
  *
- * The fee calculation itself (which figure the percentages apply to) is built
- * with fee statements in a later phase.
+ * Both apply to the farm's total revenue: every invoice dated in the period (Harry, 07/12/2026).
+ * Chicken is zero-rated for VAT, so revenue has no VAT in it.
  */
 export const DEFAULT_FEE_RATES = {
   msfRateBps: 600,
@@ -16,4 +16,45 @@ export const DEFAULT_FEE_RATES = {
 /** 600 -> "6%", 125 -> "1.25%". Display only. */
 export function formatBps(bps: number): string {
   return `${new Intl.NumberFormat("en-GB", { maximumFractionDigits: 2 }).format(bps / 100)}%`;
+}
+
+export type FeeRates = { feeModel: "msf" | "set_fee"; msfRateBps: number; marketingLevyBps: number };
+export type Fees = { revenuePence: number; msfPence: number; levyPence: number; totalPence: number };
+
+/** A percentage of pence, rounded to the nearest penny (half up). */
+export function bpsOf(pence: number, bps: number): number {
+  return Math.round((pence * bps) / 10_000);
+}
+
+/**
+ * Fees on a period's revenue. Each fee is rounded once, on the period total.
+ * A set fee farm pays by separate agreement instead of the MSF and the Marketing Levy
+ * (Harry, 07/12/2026), so nothing is worked out here for it.
+ */
+export function feesOn(revenuePence: number, rates: FeeRates): Fees {
+  const msf = rates.feeModel === "msf";
+  const msfPence = msf ? bpsOf(revenuePence, rates.msfRateBps) : 0;
+  const levyPence = msf ? bpsOf(revenuePence, rates.marketingLevyBps) : 0;
+  return { revenuePence, msfPence, levyPence, totalPence: msfPence + levyPence };
+}
+
+export function addFees(list: readonly Fees[]): Fees {
+  return list.reduce(
+    (a, f) => ({ revenuePence: a.revenuePence + f.revenuePence, msfPence: a.msfPence + f.msfPence, levyPence: a.levyPence + f.levyPence, totalPence: a.totalPence + f.totalPence }),
+    { revenuePence: 0, msfPence: 0, levyPence: 0, totalPence: 0 },
+  );
+}
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** "2027-03" -> "March 2027". */
+export function monthLabel(month: string): string {
+  return `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
+}
+
+/** The month before "2027-01" is "2026-12". */
+export function previousMonth(month: string): string {
+  const y = Number(month.slice(0, 4));
+  const m = Number(month.slice(5, 7));
+  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
 }

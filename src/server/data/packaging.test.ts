@@ -85,9 +85,9 @@ describe("packaging day to Xero", () => {
     expect((await listProducts(db, owner)).find((p) => p.id === loose)?.active).toBe(true);
   });
 
-  it("only the owner (or zmmc_admin) manages prices and customers", async () => {
+  it("only the owner (or ZMMC) manages prices and customers", async () => {
     await expect(updateProduct(db, staff, { productId: packed, name: "x", pricePencePerKg: 1, active: true })).rejects.toBeInstanceOf(ForbiddenError);
-    await expect(addExtraProduct(db, { ...ops, farmId: farmA }, { name: "Necks", pricePencePerKg: 100 })).rejects.toBeInstanceOf(ForbiddenError);
+    expect((await listProducts(db, { ...ops, farmId: farmA })).every((p) => p.pricePencePerKg !== undefined)).toBe(true);
     await expect(createCustomer(db, staff, { name: "Shop" })).rejects.toBeInstanceOf(ForbiddenError);
     await expect(updateProduct(db, ownerB, { productId: packed, name: "x", pricePencePerKg: 1, active: true })).rejects.toBeInstanceOf(ForbiddenError);
     const c = await createCustomer(db, owner, { name: "Smith's Butchers", email: "orders@smith.example", xeroContactName: "Smith Butchers Ltd" });

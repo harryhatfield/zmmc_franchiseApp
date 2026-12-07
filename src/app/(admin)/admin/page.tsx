@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { cardClass, linkClass } from "@/components/ui";
 import { getDb } from "@/db/client";
-import { formatCount, formatDate, formatDateWithDay } from "@/lib/format";
-import { activeTicketCounts, type BirdSource, networkDashboard } from "@/server/data";
+import { formatCount, formatDate, formatDateWithDay, formatPence } from "@/lib/format";
+import { type Fees, monthLabel } from "@/lib/fees";
+import { activeTicketCounts, type BirdSource, networkDashboard, networkFees } from "@/server/data";
 import { requireZmmcUser } from "@/server/session";
 
 export const metadata: Metadata = { title: "Dashboard" };
@@ -26,6 +27,15 @@ function Tile({ label, value, note, alert = false }: { label: string; value: str
   );
 }
 
+function FeeCell({ f, strong = false, setFee = false }: { f: Fees; strong?: boolean; setFee?: boolean }) {
+  return (
+    <td className="py-2 pl-3 text-right tabular-nums">
+      <span className={strong ? "font-semibold" : ""}>{setFee ? "By agreement" : formatPence(f.totalPence)}</span>
+      <span className="block text-xs text-muted">on {formatPence(f.revenuePence)}</span>
+    </td>
+  );
+}
+
 function ToSell({ n }: { n: number }) {
   if (n < 0) return <span className="font-semibold text-red-900">{formatCount(-n)} over</span>;
   return <span className={n > 0 ? "font-semibold" : "text-muted"}>{formatCount(n)}</span>;
@@ -34,7 +44,7 @@ function ToSell({ n }: { n: number }) {
 export default async function AdminDashboardPage() {
   const user = await requireZmmcUser();
   const db = getDb();
-  const [data, tickets] = await Promise.all([networkDashboard(db, user, { weeks: 8 }), activeTicketCounts(db, user)]);
+  const [data, tickets, fees] = await Promise.all([networkDashboard(db, user, { weeks: 8 }), activeTicketCounts(db, user), networkFees(db, user)]);
   const { totals, weeks, mortality, thresholdBps } = data;
   const openTickets = [...tickets.values()].reduce((s, n) => s + n, 0);
 
@@ -42,7 +52,7 @@ export default async function AdminDashboardPage() {
     <div className="space-y-10">
       <div>
         <h1 className="font-serif text-3xl font-semibold text-teal">Network</h1>
-        <p className="mt-1 text-muted">Planned slaughters, orders and mortality across every farm, for each farm&apos;s current season.</p>
+        <p className="mt-1 text-muted">Fees, planned slaughters, orders and mortality across every farm.</p>
       </div>
 
       <section aria-label="Network figures" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -55,6 +65,60 @@ export default async function AdminDashboardPage() {
           alert={totals.chicks > 0 && totals.bps >= thresholdBps}
         />
         <Tile label="Open tickets" value={formatCount(openTickets)} note="All farms" />
+      </section>
+
+      <section aria-labelledby="fees" className="space-y-3">
+        <div>
+          <h2 id="fees" className="font-serif text-2xl font-semibold text-teal">
+            Franchise fees
+          </h2>
+          <p className="text-sm text-muted">Management Service Fee and Marketing Levy on each farm&apos;s invoiced revenue (set fee farms pay by agreement, so add nothing here). Open a farm for its statement by month.</p>
+        </div>
+        <div className={`${cardClass} overflow-x-auto`}>
+          <table className="w-full text-sm">
+            <caption className="sr-only">Franchise fees by farm</caption>
+            <thead>
+              <tr className="text-left text-muted">
+                <th scope="col" className="py-1 font-medium">
+                  Farm
+                </th>
+                <th scope="col" className="py-1 pl-3 text-right font-medium">
+                  {monthLabel(fees.month)} so far
+                </th>
+                <th scope="col" className="py-1 pl-3 text-right font-medium">
+                  {monthLabel(fees.lastMonth)}
+                </th>
+                <th scope="col" className="py-1 pl-3 text-right font-medium">
+                  {fees.year} to date
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {fees.rows.map((r) => (
+                <tr key={r.farmId} className="border-t border-teal/10 align-top">
+                  <td className="py-2">
+                    <Link href={`/admin/fees/${r.farmId}`} className={linkClass}>
+                      {r.farmName}
+                    </Link>
+                    <span className="block text-xs text-muted">
+                      {r.feeModel === "msf" ? `MSF ${pct(r.msfRateBps)} · levy ${pct(r.marketingLevyBps)}` : "Set fee, by agreement"}
+                      {r.notInvoiced ? ` · ${r.notInvoiced} packed, not invoiced` : ""}
+                    </span>
+                  </td>
+                  <FeeCell f={r.thisMonth} setFee={r.feeModel === "set_fee"} />
+                  <FeeCell f={r.lastMonth} setFee={r.feeModel === "set_fee"} />
+                  <FeeCell f={r.yearToDate} strong setFee={r.feeModel === "set_fee"} />
+                </tr>
+              ))}
+              <tr className="border-t-2 border-teal/30 align-top font-semibold">
+                <td className="py-2">All farms</td>
+                <FeeCell f={fees.totals.thisMonth} />
+                <FeeCell f={fees.totals.lastMonth} />
+                <FeeCell f={fees.totals.yearToDate} strong />
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </section>
 
       <section aria-labelledby="slaughters" className="space-y-4">

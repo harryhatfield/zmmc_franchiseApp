@@ -7,7 +7,8 @@ import { todayInLondon, weekdayName } from "@/lib/dates";
 import { slaughterDate } from "@/lib/flock";
 import { formatCount, formatDateWithDay } from "@/lib/format";
 import { getCurrentSeason, getFarm, listBroods, getMortalityAlertBps } from "@/server/data";
-import { canManageSeasons } from "@/server/permissions";
+import { OwnerCards } from "@/components/OwnerCards";
+import { canManageSeasons, canViewFinancials } from "@/server/permissions";
 import { requireFarmUser } from "@/server/session";
 
 export const metadata: Metadata = { title: "Dashboard" };
@@ -18,6 +19,7 @@ export default async function DashboardPage() {
   const alertBps = await getMortalityAlertBps(db);
   const [farm, season] = await Promise.all([getFarm(db, user, user.farmId), getCurrentSeason(db, user)]);
   const today = todayInLondon();
+  const ownerCards = canViewFinancials(user, user.farmId) ? <OwnerCards db={db} user={user} farmId={user.farmId} /> : null;
 
   if (!season) {
     return (
@@ -31,6 +33,7 @@ export default async function DashboardPage() {
         ) : (
           <p className="text-muted">Ask the farm owner to set up the season.</p>
         )}
+        {ownerCards}
       </div>
     );
   }
@@ -105,6 +108,8 @@ export default async function DashboardPage() {
           </ul>
         )}
       </section>
+
+      {ownerCards}
     </div>
   );
 }

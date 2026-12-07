@@ -47,12 +47,12 @@ export function canManageFeeSettings(actor: Actor): boolean {
 }
 
 /**
- * Prices, P&L, sales pipeline and invoices for a farm.
- * farm_staff never. farm_owner for their own farm. zmmc_admin for any farm.
- * zmmc_ops: section 6 limits ops to operational data, so no money until Harry decides otherwise.
+ * Prices, P&L, fees, sales pipeline and invoices for a farm.
+ * farm_staff never. farm_owner for their own farm. ZMMC staff (admin and ops) for any farm:
+ * Harry decided on 07/12/2026 that ops see everything in line with admin.
  */
 export function canViewFinancials(actor: Actor, farmId: string): boolean {
-  if (actor.role === "zmmc_admin") return true;
+  if (isZmmcRole(actor.role)) return true;
   if (actor.role === "farm_owner") return canAccessFarm(actor, farmId);
   return false;
 }

@@ -9,7 +9,7 @@ import { resolveFarmScope } from "./scope";
 export type Product = typeof products.$inferSelect;
 export type Customer = typeof customers.$inferSelect;
 
-/** Customers, prices and invoices: the farm owner, or zmmc_admin (not staff, not ops). */
+/** Customers, prices and invoices: the farm owner, or ZMMC staff (not farm staff). */
 async function scopeForMoney(db: Db, actor: Actor, farmId: string | undefined, audit: { entity: string; entityId?: string; action?: string }) {
   const scoped = await resolveFarmScope(db, actor, farmId, audit);
   if (!canViewFinancials(actor, scoped)) throw new ForbiddenError("Only the farm owner can manage customers, prices and invoices.");
@@ -194,7 +194,7 @@ export type CustomerInput = {
   notes?: string | null;
 };
 
-function customerValues(input: CustomerInput) {
+export function customerValues(input: CustomerInput) {
   const opt = (v: string | null | undefined, max = 200) => {
     const t = v?.trim();
     if (!t) return null;
