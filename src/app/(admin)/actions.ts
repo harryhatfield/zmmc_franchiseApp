@@ -10,7 +10,7 @@ import Invite from "@/emails/Invite";
 import { sendEmail } from "@/lib/email/send";
 import { env } from "@/lib/env";
 import { type ActionState, actionError, formObject, zodError } from "@/server/actions";
-import { addFarmUser, createFarm, getFarm, setFarmStatus, setFeeRates, updateFarmProfile } from "@/server/data";
+import { addFarmUser, createFarm, getFarm, recordFeePayment, replaceFeeStatement, saveZmmcDetails, setFarmStatus, setFeeRates, updateFarmProfile } from "@/server/data";
 import { parsePercent } from "@/lib/fees";
 import { auditLog } from "@/db/schema";
 import { FARM_VIEW_COOKIE, requireUser, requireZmmcUser } from "@/server/session";
@@ -150,6 +150,80 @@ export async function setFeeRatesAction(_prev: ActionState, formData: FormData):
   }
   revalidatePath("/admin", "layout");
   return { ok: "Fee rates saved." };
+}
+
+const feePaymentSchema = z.object({
+  statementId: z.uuid(),
+  paidOn: z.iso.date({ error: "Enter the date it was paid." }).optional(),
+  clear: z.literal("1").optional(),
+  returnTo: z.string().regex(/^\/admin\/fees(\/[0-9a-f-]{36})?$/).optional(),
+});
+
+/** Back to the fees page the form was on, with a notice (the row the form sat in has changed). */
+function backToFees(returnTo: string | undefined, done: "paid" | "cleared" | "reissued"): never {
+  redirect(`${returnTo ?? "/admin/fees"}?done=${done}`);
+}
+
+/** Record a fee statement as paid, or clear a payment recorded by mistake (ZMMC staff). */
+export async function recordFeePaymentAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireZmmcUser();
+  const parsed = feePaymentSchema.safeParse(formObject(formData));
+  if (!parsed.success) return zodError(parsed.error);
+  const { statementId, paidOn, clear, returnTo } = parsed.data;
+  if (!clear && !paidOn) return { error: "Enter the date it was paid." };
+  try {
+    await recordFeePayment(getDb(), user, { statementId, paidOn: clear ? null : (paidOn ?? null) });
+  } catch (error) {
+    return actionError(error);
+  }
+  revalidatePath("/admin", "layout");
+  backToFees(returnTo, clear ? "cleared" : "paid");
+}
+
+const reissueSchema = z.object({
+  statementId: z.uuid(),
+  reason: z.string().trim().min(3, { error: "Say why the statement is being reissued." }).max(500),
+  returnTo: feePaymentSchema.shape.returnTo,
+});
+
+/** Reissue an unpaid fee statement at the month's figures now (zmmc_admin; checked again in the data layer). */
+export async function replaceFeeStatementAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireZmmcUser();
+  const parsed = reissueSchema.safeParse(formObject(formData));
+  if (!parsed.success) return zodError(parsed.error);
+  try {
+    await replaceFeeStatement(getDb(), user, { statementId: parsed.data.statementId, reason: parsed.data.reason });
+  } catch (error) {
+    return actionError(error);
+  }
+  revalidatePath("/admin", "layout");
+  backToFees(parsed.data.returnTo, "reissued");
+}
+
+const zmmcDetailsSchema = z.object({
+  zmmcName: z.string().max(120).optional(),
+  zmmcAddress: z.string().max(400).optional(),
+  zmmcCompanyNumber: z.string().max(20).optional(),
+  zmmcVatNumber: z.string().max(20).optional(),
+  zmmcEmail: z.string().max(254).optional(),
+  zmmcPhone: z.string().max(40).optional(),
+  bankAccountName: z.string().max(120).optional(),
+  bankSortCode: z.string().max(20).optional(),
+  bankAccountNumber: z.string().max(20).optional(),
+});
+
+/** ZMMC's details printed on fee statements (zmmc_admin; checked again in the data layer). */
+export async function saveZmmcDetailsAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireZmmcUser();
+  const parsed = zmmcDetailsSchema.safeParse(formObject(formData));
+  if (!parsed.success) return zodError(parsed.error);
+  try {
+    await saveZmmcDetails(getDb(), user, parsed.data);
+  } catch (error) {
+    return actionError(error);
+  }
+  revalidatePath("/admin", "layout");
+  return { ok: "ZMMC details saved." };
 }
 
 /** "View as farmer portal": open a farm's portal as ZMMC. */

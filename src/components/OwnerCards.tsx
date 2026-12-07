@@ -2,12 +2,13 @@ import Link from "next/link";
 import { cardClass, linkClass } from "@/components/ui";
 import type { Db } from "@/db/connect";
 import { monthLabel } from "@/lib/fees";
-import { formatPence } from "@/lib/format";
-import { farmFeeStatement, pipelineSummary } from "@/server/data";
+import { formatDate, formatPence } from "@/lib/format";
+import { farmFeeStatement, listFeeStatements, pipelineSummary } from "@/server/data";
 import type { Actor } from "@/server/permissions";
 
 /** Farm dashboard cards for the owner (and ZMMC viewing): fees so far and the sales pipeline. */
 export async function OwnerCards({ db, user, farmId }: { db: Db; user: Actor; farmId: string }) {
+  const owed = await listFeeStatements(db, user, { farmId });
   const [fees, pipeline] = await Promise.all([farmFeeStatement(db, user, { farmId }), pipelineSummary(db, user, { farmId })]);
   const thisMonth = fees.months.at(-1);
   return (
@@ -19,8 +20,14 @@ export async function OwnerCards({ db, user, farmId }: { db: Db; user: Actor; fa
           On {formatPence(fees.total.revenuePence)} invoiced
           {thisMonth && thisMonth.rates.feeModel === "msf" ? ` · ${monthLabel(thisMonth.month)} so far ${formatPence(thisMonth.totalPence)}` : ""}
         </p>
+        {owed.outstandingPence ? (
+          <p className={`mt-1 text-sm ${owed.overduePence ? "font-semibold text-red-900" : "text-ink"}`}>
+            {formatPence(owed.outstandingPence)} owed to ZMMC
+            {owed.overduePence ? `, ${formatPence(owed.overduePence)} overdue` : owed.nextDue ? `, due ${formatDate(owed.nextDue)}` : ""}
+          </p>
+        ) : null}
         <Link href="/fees" className={`${linkClass} mt-2 inline-block`}>
-          Fee statement
+          Fees and statements
         </Link>
       </div>
       <div className={cardClass}>

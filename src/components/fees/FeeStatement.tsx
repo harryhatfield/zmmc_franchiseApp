@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { cardClass, linkClass } from "@/components/ui";
-import { describeRates, formatBps, monthLabel, sameRates } from "@/lib/fees";
+import { FEE_VAT_BPS, describeRates, formatBps, monthLabel, sameRates, withVat } from "@/lib/fees";
 import { formatCount, formatDate, formatPence } from "@/lib/format";
 import type { farmFeeStatement } from "@/server/data";
 
@@ -24,7 +24,7 @@ export function FeeStatement({ s, basePath, linkInvoices }: { s: Statement; base
     <div className="space-y-6">
       <p className="text-muted">
         {cur.feeModel === "msf"
-          ? `Now: Management Service Fee ${formatBps(cur.msfRateBps)} and Marketing Levy ${formatBps(cur.marketingLevyBps)}, each on total revenue (every invoice dated in the month), shown separately and invoiced together.`
+          ? `Now: Management Service Fee ${formatBps(cur.msfRateBps)} and Marketing Levy ${formatBps(cur.marketingLevyBps)}, each on total revenue (every invoice dated in the month), shown separately and invoiced together, plus VAT at ${formatBps(FEE_VAT_BPS)}.`
           : "Now: set fee, by agreement with ZMMC, with no Management Service Fee or Marketing Levy. Revenue is every invoice dated in the month."}
         {ratesVary ? " The rates changed during the year: each month uses its own." : ""}
       </p>
@@ -51,7 +51,7 @@ export function FeeStatement({ s, basePath, linkInvoices }: { s: Statement; base
           <>
             <Figure label="Management Service Fee" value={formatPence(s.total.msfPence)} note={ratesVary ? "Rates changed in the year" : formatBps(s.months[0]?.rates.msfRateBps ?? cur.msfRateBps)} />
             <Figure label="Marketing Levy" value={formatPence(s.total.levyPence)} note={ratesVary ? "Rates changed in the year" : formatBps(s.months[0]?.rates.marketingLevyBps ?? cur.marketingLevyBps)} />
-            <Figure label="Fees in total" value={formatPence(s.total.totalPence)} note="Invoiced together" strong />
+            <Figure label="Fees in total" value={formatPence(s.total.totalPence)} note="Invoiced together, before VAT" strong />
           </>
         ) : (
           <Figure label="Fees" value="By agreement" note="Set fee" strong />
@@ -162,11 +162,23 @@ function MonthDetail({ s, linkInvoices }: { s: Statement; linkInvoices: boolean 
                   </th>
                   <td className="py-1 pl-3 text-right tabular-nums">{formatPence(m.levyPence)}</td>
                 </tr>
-                <tr className="border-t border-teal/30 font-semibold">
-                  <th scope="row" className="py-1 text-left">
-                    Total
+                <tr className="border-t border-teal/30">
+                  <th scope="row" className="py-1 text-left font-normal">
+                    Total before VAT
                   </th>
                   <td className="py-1 pl-3 text-right tabular-nums">{formatPence(m.totalPence)}</td>
+                </tr>
+                <tr>
+                  <th scope="row" className="py-1 text-left font-normal">
+                    VAT, {formatBps(FEE_VAT_BPS)}
+                  </th>
+                  <td className="py-1 pl-3 text-right tabular-nums">{formatPence(withVat(m).vatPence)}</td>
+                </tr>
+                <tr className="border-t border-teal/30 font-semibold">
+                  <th scope="row" className="py-1 text-left">
+                    Total with VAT
+                  </th>
+                  <td className="py-1 pl-3 text-right tabular-nums">{formatPence(withVat(m).grossPence)}</td>
                 </tr>
               </tbody>
             </table>

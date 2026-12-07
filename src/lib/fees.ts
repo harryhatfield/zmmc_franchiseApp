@@ -95,3 +95,37 @@ export function parsePercent(input: string): number | { error: string } {
 export function describeRates(r: FeeRates): string {
   return r.feeModel === "msf" ? `MSF ${formatBps(r.msfRateBps)} · levy ${formatBps(r.marketingLevyBps)}` : "Set fee, by agreement";
 }
+
+/** Days to pay a fee statement. */
+export const FEE_TERMS_DAYS = 30;
+
+/**
+ * A month's statement is dated the 1st of the next month. One made later than the 7th of that
+ * month (for example after an invoice was added to a past month) is dated the day it was made.
+ * Due 30 days after the statement date.
+ */
+export function statementDates(month: string, madeOn: string): { statementDate: string; dueDate: string } {
+  const first = `${addMonths(month, 1)}-01`;
+  const statementDate = madeOn > `${addMonths(month, 1)}-07` ? madeOn : first;
+  const due = new Date(`${statementDate}T00:00:00Z`);
+  due.setUTCDate(due.getUTCDate() + FEE_TERMS_DAYS);
+  return { statementDate, dueDate: due.toISOString().slice(0, 10) };
+}
+
+export const statementNumber = (n: number) => `FS${String(n).padStart(5, "0")}`;
+
+export type StatementStatus = "paid" | "due" | "overdue";
+export function statementStatus(s: { paidOn: string | null; dueDate: string }, today: string): StatementStatus {
+  if (s.paidOn) return "paid";
+  return s.dueDate < today ? "overdue" : "due";
+}
+
+/** VAT on ZMMC's fees: the UK standard rate, in basis points. Each statement keeps the rate it was made at. */
+export const FEE_VAT_BPS = 2000;
+
+/** VAT on the MSF and levy together (rounded to the penny), and the total the farm pays. */
+export function withVat(fees: Pick<Fees, "msfPence" | "levyPence">, vatRateBps: number = FEE_VAT_BPS) {
+  const net = fees.msfPence + fees.levyPence;
+  const vatPence = bpsOf(net, vatRateBps);
+  return { netPence: net, vatRateBps, vatPence, grossPence: net + vatPence };
+}

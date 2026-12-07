@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { SectionTabs } from "@/components/SectionTabs";
 import { ActionForm, Field, SelectField } from "@/components/forms";
 import { cardClass, linkClass } from "@/components/ui";
 import { getDb } from "@/db/client";
@@ -7,6 +8,7 @@ import { todayInLondon } from "@/lib/dates";
 import { formatDateWithDay } from "@/lib/format";
 import { comingWeeks, getCurrentSeason, listBatches, listSlaughterDays } from "@/server/data";
 import { ComingWeeks } from "@/components/orders/ComingWeeks";
+import { canViewFinancials } from "@/server/permissions";
 import { requireFarmUser } from "@/server/session";
 import { createSlaughterDayAction } from "./actions";
 
@@ -22,6 +24,7 @@ export default async function SlaughterPage() {
 
   return (
     <div className="space-y-8">
+      <SectionTabs section="processing" current="/slaughter" money={canViewFinancials(user, user.farmId)} />
       <div>
         <h1 className="font-serif text-3xl font-semibold text-teal">Slaughter</h1>
         <p className="mt-1 text-muted">Each bird as it is slaughtered, any unfit for consumption, and the cold chain: birds into the fridge and its temperature.</p>

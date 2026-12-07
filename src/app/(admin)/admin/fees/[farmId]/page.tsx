@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { FeeStatement } from "@/components/fees/FeeStatement";
+import { OwedSummary, StatementList } from "@/components/fees/StatementList";
+import { FeeNotice, StatementActions } from "../StatementActions";
 import { ActionForm, Field, SelectField, TextAreaField } from "@/components/forms";
 import { cardClass, linkClass, secondaryButtonClass } from "@/components/ui";
 import { todayInLondon } from "@/lib/dates";
@@ -9,7 +11,7 @@ import { formatDate } from "@/lib/format";
 import { canManageFeeSettings } from "@/server/permissions";
 import { setFeeRatesAction } from "../../../actions";
 import { getDb } from "@/db/client";
-import { farmFeeStatement, feeRateHistory } from "@/server/data";
+import { farmFeeStatement, feeRateHistory, listFeeStatements } from "@/server/data";
 import { orNotFound, routeId } from "@/server/pages";
 import { requireZmmcUser } from "@/server/session";
 
@@ -20,12 +22,13 @@ export default async function AdminFarmFeesPage({
   searchParams,
 }: {
   params: Promise<{ farmId: string }>;
-  searchParams: Promise<{ year?: string; month?: string }>;
+  searchParams: Promise<{ year?: string; month?: string; done?: string }>;
 }) {
   const user = await requireZmmcUser();
   const farmId = routeId((await params).farmId);
   const q = await searchParams;
   const db = getDb();
+  const owed = await orNotFound(listFeeStatements(db, user, { farmId }));
   const s = await orNotFound(farmFeeStatement(db, user, { farmId, year: q.year ? Number(q.year) : undefined, month: q.month }));
   const history = await feeRateHistory(db, user, farmId);
   const nextMonth = addMonths(todayInLondon().slice(0, 7), 1);
@@ -36,12 +39,23 @@ export default async function AdminFarmFeesPage({
           <Link href="/admin#fees" className={linkClass}>
             Dashboard
           </Link>
+          <Link href="/admin/fees" className={linkClass}>
+            All statements
+          </Link>
           <Link href={`/admin/farms/${farmId}`} className={linkClass}>
             {s.farm.name}
           </Link>
         </p>
         <h1 className="mt-2 font-serif text-3xl font-semibold text-teal">Franchise fees: {s.farm.name}</h1>
       </div>
+      <section aria-labelledby="statements" className="space-y-3">
+        <h2 id="statements" className="font-serif text-2xl font-semibold text-teal">
+          Statements
+        </h2>
+        <FeeNotice done={q.done} />
+        <OwedSummary {...owed} />
+        {owed.statements.length ? <StatementList statements={owed.statements} actions={(st) => <StatementActions s={st} admin={canManageFeeSettings(user)} returnTo={`/admin/fees/${farmId}`} />} /> : null}
+      </section>
       <FeeStatement s={s} basePath={`/admin/fees/${farmId}`} linkInvoices={false} />
 
       <section aria-labelledby="rates" className={`${cardClass} space-y-4`}>

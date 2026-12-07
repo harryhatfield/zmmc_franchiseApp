@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { SectionTabs } from "@/components/SectionTabs";
 import { ActionForm, Field } from "@/components/forms";
-import { cardClass, linkClass } from "@/components/ui";
+import { cardClass } from "@/components/ui";
 import { getDb } from "@/db/client";
 import { SUGGESTED_EXTRAS } from "@/lib/packaging";
 import { getInvoiceSettings, listProducts } from "@/server/data";
@@ -22,14 +22,8 @@ export default async function PricesPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <p className="text-sm">
-          <Link href="/packaging" className={linkClass}>
-            Packing
-          </Link>
-        </p>
-        <h1 className="mt-2 font-serif text-3xl font-semibold text-teal">Prices and invoicing</h1>
-      </div>
+      <SectionTabs section="sales" current="/sales/prices" money />
+      <h1 className="font-serif text-3xl font-semibold text-teal">Prices and invoicing</h1>
 
       <section aria-labelledby="price-list" className={cardClass}>
         <h2 id="price-list" className="mb-1 font-serif text-2xl font-semibold text-teal">

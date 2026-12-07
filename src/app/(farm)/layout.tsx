@@ -4,6 +4,7 @@ import { getDb } from "@/db/client";
 import { missingFarmProfile } from "@/lib/farm-profile";
 import { getFarm } from "@/server/data/farms";
 import { NotFoundError } from "@/server/data/errors";
+import { emailNewFeeStatements } from "@/server/fee-emails";
 import { requireFarmUser } from "@/server/session";
 import { exitFarmViewAction } from "../(admin)/actions";
 
@@ -20,11 +21,13 @@ export default async function FarmLayout({ children }: { children: React.ReactNo
     redirect("/welcome");
   }
 
+  emailNewFeeStatements();
+
   const nav: NavItem[] = [
     { href: "/dashboard", label: "Dashboard", short: "Home" },
     { href: "/seasons", label: "Seasons" },
-    { href: "/slaughter", label: "Slaughter" },
-    { href: "/packaging", label: "Packing" },
+    { href: "/slaughter", label: "Processing" },
+    { href: "/orders", label: "Sales" },
     { href: "/tickets", label: "Support" },
     { href: "/settings", label: "Settings" },
   ];

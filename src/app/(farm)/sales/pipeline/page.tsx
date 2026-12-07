@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { SectionTabs } from "@/components/SectionTabs";
 import { cardClass, linkClass, primaryButtonClass } from "@/components/ui";
 import { getDb } from "@/db/client";
 import { todayInLondon } from "@/lib/dates";
@@ -22,16 +23,9 @@ export default async function PipelinePage() {
 
   return (
     <div className="space-y-8">
+      <SectionTabs section="sales" current="/sales/pipeline" money />
       <div>
-        <p className="flex flex-wrap gap-4 text-sm">
-          <Link href="/sales/customers" className={linkClass}>
-            Customers
-          </Link>
-          <Link href="/packaging" className={linkClass}>
-            Packing
-          </Link>
-        </p>
-        <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
+        <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="font-serif text-3xl font-semibold text-teal">Sales pipeline</h1>
             <p className="mt-1 text-muted">People and businesses who might buy, with notes and the next step. Move them to customers when they buy.</p>

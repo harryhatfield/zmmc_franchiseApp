@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { SectionTabs } from "@/components/SectionTabs";
 import { ActionForm, Field, SelectField } from "@/components/forms";
 import { cardClass, linkClass } from "@/components/ui";
 import { getDb } from "@/db/client";
@@ -23,36 +24,17 @@ export default async function PackagingPage() {
 
   return (
     <div className="space-y-8">
+      <SectionTabs section="processing" current="/packaging" money={money} />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-serif text-3xl font-semibold text-teal">Packing</h1>
           <p className="mt-1 text-muted">Orders for each packaging day, weighed bird by bird, then invoiced.</p>
         </div>
-        {money ? (
-          <p className="flex flex-wrap gap-4 text-sm">
-            <Link href="/orders" className={linkClass}>
-              Customer orders
-            </Link>
-            <Link href="/sales/customers" className={linkClass}>
-              Customers
-            </Link>
-            <Link href="/sales/prices" className={linkClass}>
-              Prices and invoicing
-            </Link>
-            <Link href="/sales/pipeline" className={linkClass}>
-              Sales pipeline
-            </Link>
-            <Link href="/fees" className={linkClass}>
-              Fees
-            </Link>
-          </p>
-        ) : (
-          <p className="text-sm">
-            <Link href="/orders" className={linkClass}>
-              Customer orders
-            </Link>
-          </p>
-        )}
+        <p className="text-sm">
+          <Link href="/orders" className={linkClass}>
+            Customer orders
+          </Link>
+        </p>
       </div>
 
       {days.length === 0 ? (
