@@ -27,10 +27,10 @@ function Tile({ label, value, note, alert = false }: { label: string; value: str
   );
 }
 
-function FeeCell({ f, strong = false }: { f: Fees; strong?: boolean }) {
+function FeeCell({ f, strong = false, setFee = false }: { f: Fees; strong?: boolean; setFee?: boolean }) {
   return (
     <td className="py-2 pl-3 text-right tabular-nums">
-      <span className={strong ? "font-semibold" : ""}>{formatPence(f.totalPence)}</span>
+      <span className={strong ? "font-semibold" : ""}>{setFee ? "By agreement" : formatPence(f.totalPence)}</span>
       <span className="block text-xs text-muted">on {formatPence(f.revenuePence)}</span>
     </td>
   );
@@ -72,7 +72,7 @@ export default async function AdminDashboardPage() {
           <h2 id="fees" className="font-serif text-2xl font-semibold text-teal">
             Franchise fees
           </h2>
-          <p className="text-sm text-muted">Management Service Fee and Marketing Levy on each farm&apos;s invoiced revenue. Open a farm for its statement by month.</p>
+          <p className="text-sm text-muted">Management Service Fee and Marketing Levy on each farm&apos;s invoiced revenue (set fee farms pay by agreement, so add nothing here). Open a farm for its statement by month.</p>
         </div>
         <div className={`${cardClass} overflow-x-auto`}>
           <table className="w-full text-sm">
@@ -101,13 +101,13 @@ export default async function AdminDashboardPage() {
                       {r.farmName}
                     </Link>
                     <span className="block text-xs text-muted">
-                      {r.feeModel === "msf" ? `MSF ${pct(r.msfRateBps)} · levy ${pct(r.marketingLevyBps)}` : `Set fee · levy ${pct(r.marketingLevyBps)}`}
+                      {r.feeModel === "msf" ? `MSF ${pct(r.msfRateBps)} · levy ${pct(r.marketingLevyBps)}` : "Set fee, by agreement"}
                       {r.notInvoiced ? ` · ${r.notInvoiced} packed, not invoiced` : ""}
                     </span>
                   </td>
-                  <FeeCell f={r.thisMonth} />
-                  <FeeCell f={r.lastMonth} />
-                  <FeeCell f={r.yearToDate} strong />
+                  <FeeCell f={r.thisMonth} setFee={r.feeModel === "set_fee"} />
+                  <FeeCell f={r.lastMonth} setFee={r.feeModel === "set_fee"} />
+                  <FeeCell f={r.yearToDate} strong setFee={r.feeModel === "set_fee"} />
                 </tr>
               ))}
               <tr className="border-t-2 border-teal/30 align-top font-semibold">

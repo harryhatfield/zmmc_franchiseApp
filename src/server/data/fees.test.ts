@@ -68,7 +68,7 @@ describe("fee calculation", () => {
   it("6% and 1% of revenue, rounded to the penny", () => {
     expect(bpsOf(123_456, 600)).toBe(7407);
     expect(feesOn(223_456, { feeModel: "msf", msfRateBps: 600, marketingLevyBps: 100 })).toEqual({ revenuePence: 223_456, msfPence: 13_407, levyPence: 2235, totalPence: 15_642 });
-    expect(feesOn(100_000, { feeModel: "set_fee", msfRateBps: 600, marketingLevyBps: 100 })).toMatchObject({ msfPence: 0, levyPence: 1000 });
+    expect(feesOn(100_000, { feeModel: "set_fee", msfRateBps: 600, marketingLevyBps: 100 })).toEqual({ revenuePence: 100_000, msfPence: 0, levyPence: 0, totalPence: 0 });
   });
 });
 
@@ -109,7 +109,7 @@ describe("network fees", () => {
     expect(a.lastMonth).toMatchObject({ revenuePence: 223_456, totalPence: 15_642 });
     expect(a.yearToDate).toMatchObject({ revenuePence: 303_456, totalPence: 15_642 + 5600 });
     expect(a.notInvoiced).toBe(1);
-    expect(b.thisMonth).toMatchObject({ revenuePence: 200_000, msfPence: 0, levyPence: 2000 });
+    expect(b.thisMonth).toMatchObject({ revenuePence: 200_000, totalPence: 0 });
     expect(n.totals.thisMonth.revenuePence).toBe(280_000);
   });
 

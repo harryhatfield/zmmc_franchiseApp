@@ -24,7 +24,6 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
 ## Decisions needed from Harry
 
 - None open. Maciej still to confirm the unfit reasons list (see Slaughter day).
-- **Set fee farms**: no farm uses the `set_fee` model yet. Their statements show the Marketing Levy only, with the fee "by agreement". Tell me the amount and how often if one is needed.
 
 ## Decided
 
@@ -41,6 +40,7 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
   - Farm owners can invite another owner for their own farm (as built).
   - The mortality alert threshold stays `zmmc_admin` only.
   - Advice requests are support tickets: nothing separate to build.
+  - A set fee farm pays by agreement instead of both the MSF and the Marketing Levy. Its statement shows revenue and "By agreement"; the amount is not held in the app.
 - **Mortality alert threshold**: 7%, one value for the whole network, stored in `network_settings.mortality_alert_bps` (700). Created by the seed.
 
 - **File uploads**: Neon object storage, one private bucket, `uploads`. Client in `src/lib/storage.ts`; no upload screens yet. Keys start with `farms/<farmId>/`. Files stay private and are served through the app with permission checks, never by public link.

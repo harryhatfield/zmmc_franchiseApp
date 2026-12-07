@@ -17,8 +17,9 @@ export function FeeStatement({ s, basePath, linkInvoices }: { s: Statement; base
   return (
     <div className="space-y-6">
       <p className="text-muted">
-        {msf ? `Management Service Fee ${formatBps(s.farm.msfRateBps)} and ` : "Set fee by agreement, plus "}
-        Marketing Levy {formatBps(s.farm.marketingLevyBps)}, on total revenue: every invoice dated in the month.
+        {msf
+          ? `Management Service Fee ${formatBps(s.farm.msfRateBps)} and Marketing Levy ${formatBps(s.farm.marketingLevyBps)}, on total revenue: every invoice dated in the month.`
+          : "Set fee, by agreement with ZMMC: no Management Service Fee or Marketing Levy. Revenue is every invoice dated in the month."}
       </p>
 
       {s.years.length > 1 ? (
@@ -39,9 +40,15 @@ export function FeeStatement({ s, basePath, linkInvoices }: { s: Statement; base
 
       <section aria-label={`${s.year} totals`} className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Figure label={`Revenue ${s.year}`} value={formatPence(s.total.revenuePence)} note={`${formatCount(s.total.invoices)} ${s.total.invoices === 1 ? "invoice" : "invoices"}`} />
-        <Figure label="Management Service Fee" value={msf ? formatPence(s.total.msfPence) : "By agreement"} note={msf ? formatBps(s.farm.msfRateBps) : undefined} />
-        <Figure label="Marketing Levy" value={formatPence(s.total.levyPence)} note={formatBps(s.farm.marketingLevyBps)} />
-        <Figure label="Fees in total" value={formatPence(s.total.totalPence)} strong />
+        {msf ? (
+          <>
+            <Figure label="Management Service Fee" value={formatPence(s.total.msfPence)} note={formatBps(s.farm.msfRateBps)} />
+            <Figure label="Marketing Levy" value={formatPence(s.total.levyPence)} note={formatBps(s.farm.marketingLevyBps)} />
+            <Figure label="Fees in total" value={formatPence(s.total.totalPence)} strong />
+          </>
+        ) : (
+          <Figure label="Fees" value="By agreement" note="Set fee" strong />
+        )}
       </section>
 
       {s.notInvoiced.orders ? (
@@ -66,8 +73,8 @@ export function FeeStatement({ s, basePath, linkInvoices }: { s: Statement; base
                 <th scope="col" className="hidden whitespace-nowrap py-1 pl-3 text-right font-medium sm:table-cell">Invoices</th>
                 <th scope="col" className="whitespace-nowrap py-1 pl-3 text-right font-medium">Revenue</th>
                 {msf ? <th scope="col" className="hidden whitespace-nowrap py-1 pl-3 text-right font-medium sm:table-cell">MSF</th> : null}
-                <th scope="col" className="hidden whitespace-nowrap py-1 pl-3 text-right font-medium sm:table-cell">Levy</th>
-                <th scope="col" className="whitespace-nowrap py-1 pl-3 text-right font-medium">Fees</th>
+                {msf ? <th scope="col" className="hidden whitespace-nowrap py-1 pl-3 text-right font-medium sm:table-cell">Levy</th> : null}
+                {msf ? <th scope="col" className="whitespace-nowrap py-1 pl-3 text-right font-medium">Fees</th> : null}
               </tr>
             </thead>
             <tbody>
@@ -85,8 +92,8 @@ export function FeeStatement({ s, basePath, linkInvoices }: { s: Statement; base
                   <td className="hidden py-2 pl-3 text-right tabular-nums sm:table-cell">{formatCount(m.invoices)}</td>
                   <td className="py-2 pl-3 text-right tabular-nums">{formatPence(m.revenuePence)}</td>
                   {msf ? <td className="hidden py-2 pl-3 text-right tabular-nums sm:table-cell">{formatPence(m.msfPence)}</td> : null}
-                  <td className="hidden py-2 pl-3 text-right tabular-nums sm:table-cell">{formatPence(m.levyPence)}</td>
-                  <td className="py-2 pl-3 text-right font-semibold tabular-nums">{formatPence(m.totalPence)}</td>
+                  {msf ? <td className="hidden py-2 pl-3 text-right tabular-nums sm:table-cell">{formatPence(m.levyPence)}</td> : null}
+                  {msf ? <td className="py-2 pl-3 text-right font-semibold tabular-nums">{formatPence(m.totalPence)}</td> : null}
                 </tr>
               ))}
               <tr className="border-t-2 border-teal/30 font-semibold">
@@ -94,8 +101,8 @@ export function FeeStatement({ s, basePath, linkInvoices }: { s: Statement; base
                 <td className="hidden py-2 pl-3 text-right tabular-nums sm:table-cell">{formatCount(s.total.invoices)}</td>
                 <td className="py-2 pl-3 text-right tabular-nums">{formatPence(s.total.revenuePence)}</td>
                 {msf ? <td className="hidden py-2 pl-3 text-right tabular-nums sm:table-cell">{formatPence(s.total.msfPence)}</td> : null}
-                <td className="hidden py-2 pl-3 text-right tabular-nums sm:table-cell">{formatPence(s.total.levyPence)}</td>
-                <td className="py-2 pl-3 text-right tabular-nums">{formatPence(s.total.totalPence)}</td>
+                {msf ? <td className="hidden py-2 pl-3 text-right tabular-nums sm:table-cell">{formatPence(s.total.levyPence)}</td> : null}
+                {msf ? <td className="py-2 pl-3 text-right tabular-nums">{formatPence(s.total.totalPence)}</td> : null}
               </tr>
             </tbody>
           </table>

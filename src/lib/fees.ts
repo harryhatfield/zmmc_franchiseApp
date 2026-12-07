@@ -28,11 +28,13 @@ export function bpsOf(pence: number, bps: number): number {
 
 /**
  * Fees on a period's revenue. Each fee is rounded once, on the period total.
- * A set fee farm pays its fee by separate agreement, so only the Marketing Levy is worked out here.
+ * A set fee farm pays by separate agreement instead of the MSF and the Marketing Levy
+ * (Harry, 07/12/2026), so nothing is worked out here for it.
  */
 export function feesOn(revenuePence: number, rates: FeeRates): Fees {
-  const msfPence = rates.feeModel === "msf" ? bpsOf(revenuePence, rates.msfRateBps) : 0;
-  const levyPence = bpsOf(revenuePence, rates.marketingLevyBps);
+  const msf = rates.feeModel === "msf";
+  const msfPence = msf ? bpsOf(revenuePence, rates.msfRateBps) : 0;
+  const levyPence = msf ? bpsOf(revenuePence, rates.marketingLevyBps) : 0;
   return { revenuePence, msfPence, levyPence, totalPence: msfPence + levyPence };
 }
 
