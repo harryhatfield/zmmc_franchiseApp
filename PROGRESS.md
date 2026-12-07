@@ -26,6 +26,7 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
 - Standard costs per bird for the P&L budget: enter them in admin > Settings (none are set yet, so budgets show £0).
 - ZMMC's details for statements: enter them in admin > Settings > ZMMC details (company name, address, company number, VAT number, bank details) on staging and, later, production.
 - Maciej still to confirm the unfit reasons list (see Slaughter day).
+- Library files: upload the operations manual, HACCP documents and rearing policy in admin > Library (placeholders until then).
 
 ## Decided
 
@@ -159,4 +160,8 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
   - Notes: dated, with who wrote them, newest first. Kept, not edited.
   - The list puts next steps due today or earlier first (red when overdue), then each open stage; won and lost folded away. The farm dashboard shows open contacts and steps due.
   - **Move to customers** makes a customer with the name, contact details and address, marks the contact won and links the two. The pipeline record and notes are kept. A name already used by a customer is refused.
-- [ ] Library: **deferred** (Harry, 06/12/2026). Not part of the January 2027 launch; to be built for the pre-2028 roll out. The `library_documents` table stays in the schema, unused.
+- [x] **Library** (Harry, 07/12/2026: build it now, with placeholders for the files; Vitest: 8 tests; browser walkthrough: 27 of 27 checks)
+  - Farms: Support > Library (`/library`), for owners and staff. Documents grouped by category (Operations manual, HACCP, Rearing policy, Other), each with an optional description and a file to open or download. A document without a file shows "File to follow".
+  - ZMMC (admin and ops): admin > Library (`/admin/library`). Add a document (title, category, description, optional file), edit it, upload or replace its file, remove it (hidden from farms, kept, can be put back). Every change is in `audit_log`.
+  - Files: PDF, Word, Excel, PowerPoint, JPEG or PNG, up to 20 MB, stored in the private `uploads` bucket under `library/<document id>/`. Served only through `/api/library/<id>/file` to signed-in users. A replaced file stays in storage, its key kept in the audit log.
+  - Placeholders: migration `0012_library_files` adds the file columns and one placeholder per category (Operations manual, HACCP, Rearing policy), created under the first ZMMC admin. Upload the real files in admin > Library.

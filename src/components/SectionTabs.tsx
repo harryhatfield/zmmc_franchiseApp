@@ -15,10 +15,16 @@ const SECTIONS = {
     { href: "/fees", label: "Fees", money: true },
     { href: "/pnl", label: "P&L", money: true },
   ],
+  support: [
+    { href: "/tickets", label: "Tickets" },
+    { href: "/library", label: "Library" },
+  ],
 } satisfies Record<string, Tab[]>;
 
+const LABELS: Record<keyof typeof SECTIONS, string> = { processing: "Processing", sales: "Sales", support: "Support" };
+
 /**
- * The tabs within a main section (Processing, Sales), shown at the top of each of its pages.
+ * The tabs within a main section (Processing, Sales, Support), shown at the top of each of its pages.
  * Farm staff only see the tabs without money in them.
  */
 /** `money`: whether the user can see prices and money (canViewFinancials). */
@@ -26,7 +32,7 @@ export function SectionTabs({ section, current, money }: { section: keyof typeof
   const tabs = (SECTIONS[section] as Tab[]).filter((t) => money || !t.money);
   if (tabs.length < 2) return null;
   return (
-    <nav aria-label={section === "sales" ? "Sales" : "Processing"} className="border-b border-teal/15">
+    <nav aria-label={LABELS[section]} className="border-b border-teal/15">
       <ul className="-ml-3 flex flex-wrap gap-x-1">
         {tabs.map((t) => {
           const on = t.href === current;

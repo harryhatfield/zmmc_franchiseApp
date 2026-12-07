@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { SectionTabs } from "@/components/SectionTabs";
 import { TicketList } from "@/components/tickets/TicketParts";
 import { primaryButtonClass } from "@/components/ui";
 import { getDb } from "@/db/client";
@@ -16,6 +17,7 @@ export default async function TicketsPage() {
 
   return (
     <div className="space-y-8">
+      <SectionTabs section="support" current="/tickets" money={false} />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-serif text-3xl font-semibold text-teal">Support</h1>
