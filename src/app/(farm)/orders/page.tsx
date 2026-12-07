@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { SectionTabs } from "@/components/SectionTabs";
 import { ActionForm } from "@/components/forms";
 import { OrderFields } from "@/components/packaging/OrderFields";
 import { PlanFields } from "@/components/orders/PlanFields";
@@ -11,6 +12,7 @@ import { formatDate } from "@/lib/format";
 import { describeOrder } from "@/lib/order-text";
 import { FREQUENCY_LABELS } from "@/lib/standing-orders";
 import { comingWeeks, listCustomerNames, listProducts, listStandingOrders } from "@/server/data";
+import { canViewFinancials } from "@/server/permissions";
 import { requireFarmUser } from "@/server/session";
 import { createStandingOrderAction } from "./actions";
 
@@ -28,13 +30,9 @@ export default async function OrdersPage() {
 
   return (
     <div className="space-y-8">
+      <SectionTabs section="sales" current="/orders" money={canViewFinancials(user, user.farmId)} />
       <div>
-        <p className="text-sm">
-          <Link href="/packaging" className={linkClass}>
-            Packing
-          </Link>
-        </p>
-        <h1 className="mt-2 font-serif text-3xl font-semibold text-teal">Customer orders</h1>
+        <h1 className="font-serif text-3xl font-semibold text-teal">Customer orders</h1>
         <p className="mt-1 text-muted">
           Orders set ahead: every week, every two weeks or one-off. When a packaging day is added, the orders due that week go onto it.
         </p>

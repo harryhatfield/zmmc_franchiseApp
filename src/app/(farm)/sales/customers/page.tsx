@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { SectionTabs } from "@/components/SectionTabs";
 import { cardClass, linkClass, primaryButtonClass } from "@/components/ui";
 import { getDb } from "@/db/client";
 import { listCustomers } from "@/server/data";
@@ -15,16 +16,9 @@ export default async function CustomersPage() {
 
   return (
     <div className="space-y-6">
+      <SectionTabs section="sales" current="/sales/customers" money />
       <div>
-        <p className="flex flex-wrap gap-4 text-sm">
-          <Link href="/packaging" className={linkClass}>
-            Packing
-          </Link>
-          <Link href="/sales/pipeline" className={linkClass}>
-            Sales pipeline
-          </Link>
-        </p>
-        <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
+        <div className="flex flex-wrap items-end justify-between gap-3">
           <h1 className="font-serif text-3xl font-semibold text-teal">Customers</h1>
           <Link href="/sales/customers/new" className={primaryButtonClass}>
             Add a customer
