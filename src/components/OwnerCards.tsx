@@ -14,10 +14,10 @@ export async function OwnerCards({ db, user, farmId }: { db: Db; user: Actor; fa
     <section aria-label="Sales and fees" className="grid gap-3 sm:grid-cols-2">
       <div className={cardClass}>
         <p className="text-sm text-muted">Franchise fees {fees.year}</p>
-        <p className="mt-1 text-2xl font-semibold tabular-nums text-teal">{fees.farm.feeModel === "msf" ? formatPence(fees.total.totalPence) : "By agreement"}</p>
+        <p className="mt-1 text-2xl font-semibold tabular-nums text-teal">{fees.current.feeModel === "msf" || fees.total.totalPence ? formatPence(fees.total.totalPence) : "By agreement"}</p>
         <p className="mt-1 text-sm text-muted">
           On {formatPence(fees.total.revenuePence)} invoiced
-          {thisMonth && fees.farm.feeModel === "msf" ? ` · ${monthLabel(thisMonth.month)} so far ${formatPence(thisMonth.totalPence)}` : ""}
+          {thisMonth && thisMonth.rates.feeModel === "msf" ? ` · ${monthLabel(thisMonth.month)} so far ${formatPence(thisMonth.totalPence)}` : ""}
         </p>
         <Link href="/fees" className={`${linkClass} mt-2 inline-block`}>
           Fee statement

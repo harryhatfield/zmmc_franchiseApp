@@ -130,6 +130,10 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
   - Farm: **Fees** (`/fees`, from Packing and the dashboard), owner and ZMMC only. The year's revenue, MSF, levy and fees in total; each month's revenue and fees (from the first month with an invoice), each month opening its invoices. Packed orders not yet invoiced are flagged: they count once invoiced. Earlier years can be chosen.
   - Fees on each month's revenue, each rounded to the penny on the month total.
   - Admin: **Franchise fees** on the Network dashboard: per farm, this month so far, last month and the year to date, with network totals. Each farm opens its statement (`/admin/fees/<farm>`), also linked from the farm's admin page. Reads audited per farm.
+- [x] **Fee rates can be changed** (Vitest: 209 tests in total; browser walkthrough: 11 checks, 10 passed plus 1 confirmed by screenshot). Migration `0008_fee_rates`.
+  - Admin > a farm's franchise fees > **Fee rates**: the starting rates and each dated change, with who set it and a note. `zmmc_admin` changes them (Management Service Fee %, Marketing Levy %, or a set fee by agreement) from the start of a chosen month; ops see them.
+  - Each month uses the rates in force that month, so past months keep theirs. A second change for the same month replaces the first. The farm's own rates stay as the starting rates.
+  - MSF and levy are kept as separate amounts throughout. A month's page shows the **ZMMC invoice for the month**: an MSF line and a levy line, each with its rate and the revenue, then one total.
 - [x] **Sales pipeline** (`/sales/pipeline`, from Packing, Customers and the dashboard; owner and ZMMC only).
   - A prospective customer: name or business, contact name, phone, email, address, where they came from, stage (new lead, contacted, interested, won, lost) and a next step with a date.
   - Notes: dated, with who wrote them, newest first. Kept, not edited.

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { cardClass, linkClass } from "@/components/ui";
 import { getDb } from "@/db/client";
 import { formatCount, formatDate, formatDateWithDay, formatPence } from "@/lib/format";
-import { type Fees, monthLabel } from "@/lib/fees";
+import { type Fees, describeRates, monthLabel } from "@/lib/fees";
 import { activeTicketCounts, type BirdSource, networkDashboard, networkFees } from "@/server/data";
 import { requireZmmcUser } from "@/server/session";
 
@@ -101,13 +101,13 @@ export default async function AdminDashboardPage() {
                       {r.farmName}
                     </Link>
                     <span className="block text-xs text-muted">
-                      {r.feeModel === "msf" ? `MSF ${pct(r.msfRateBps)} · levy ${pct(r.marketingLevyBps)}` : "Set fee, by agreement"}
+                      {describeRates(r.current)}
                       {r.notInvoiced ? ` · ${r.notInvoiced} packed, not invoiced` : ""}
                     </span>
                   </td>
-                  <FeeCell f={r.thisMonth} setFee={r.feeModel === "set_fee"} />
-                  <FeeCell f={r.lastMonth} setFee={r.feeModel === "set_fee"} />
-                  <FeeCell f={r.yearToDate} strong setFee={r.feeModel === "set_fee"} />
+                  <FeeCell f={r.thisMonth} setFee={r.current.feeModel === "set_fee"} />
+                  <FeeCell f={r.lastMonth} />
+                  <FeeCell f={r.yearToDate} strong />
                 </tr>
               ))}
               <tr className="border-t-2 border-teal/30 align-top font-semibold">

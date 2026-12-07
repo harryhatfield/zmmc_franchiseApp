@@ -10,7 +10,8 @@ import Invite from "@/emails/Invite";
 import { sendEmail } from "@/lib/email/send";
 import { env } from "@/lib/env";
 import { type ActionState, actionError, formObject, zodError } from "@/server/actions";
-import { addFarmUser, createFarm, getFarm, setFarmStatus, updateFarmProfile } from "@/server/data";
+import { addFarmUser, createFarm, getFarm, setFarmStatus, setFeeRates, updateFarmProfile } from "@/server/data";
+import { parsePercent } from "@/lib/fees";
 import { auditLog } from "@/db/schema";
 import { FARM_VIEW_COOKIE, requireUser, requireZmmcUser } from "@/server/session";
 
@@ -121,6 +122,34 @@ export async function setFarmStatusAction(_prev: ActionState, formData: FormData
   }
   revalidatePath("/admin", "layout");
   return { ok: "Status saved." };
+}
+
+const feeRatesSchema = z.object({
+  farmId: z.uuid(),
+  from: z.string({ error: "Choose the month the new rates start." }).regex(/^\d{4}-\d{2}$/, "Choose the month the new rates start."),
+  feeModel: z.enum(["msf", "set_fee"], { error: "Choose how the farm pays." }),
+  msf: z.string().optional(),
+  levy: z.string().optional(),
+  note: z.string().max(500, "Keep the note to 500 characters.").optional(),
+});
+
+/** Change a farm's fee rates from a month (zmmc_admin; checked again in the data layer). */
+export async function setFeeRatesAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireZmmcUser();
+  const parsed = feeRatesSchema.safeParse(formObject(formData));
+  if (!parsed.success) return zodError(parsed.error);
+  const { farmId, from, feeModel, note } = parsed.data;
+  const msf = parsePercent(parsed.data.msf ?? (feeModel === "set_fee" ? "0" : ""));
+  const levy = parsePercent(parsed.data.levy ?? (feeModel === "set_fee" ? "0" : ""));
+  if (typeof msf === "object") return { error: `Management Service Fee: ${msf.error}` };
+  if (typeof levy === "object") return { error: `Marketing Levy: ${levy.error}` };
+  try {
+    await setFeeRates(getDb(), user, { farmId, from, feeModel, msfRateBps: msf, marketingLevyBps: levy, note });
+  } catch (error) {
+    return actionError(error);
+  }
+  revalidatePath("/admin", "layout");
+  return { ok: "Fee rates saved." };
 }
 
 /** "View as farmer portal": open a farm's portal as ZMMC. */
