@@ -1,13 +1,13 @@
 import { and, asc, eq, gte, inArray, lte, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db/connect";
-import { customers, farms, invoices, orders, packagingDays } from "@/db/schema";
+import { customers, farms, feeRates, invoices, orders, packagingDays, users } from "@/db/schema";
 import { todayInLondon } from "@/lib/dates";
-import { type Fees, addFees, feesOn, previousMonth } from "@/lib/fees";
-import { type Actor, canAccessAdminPanel, canViewFinancials } from "../permissions";
+import { type DatedRates, type FeeRates, type Fees, addFees, feesOn, previousMonth, ratesFor } from "@/lib/fees";
+import { type Actor, canAccessAdminPanel, canManageFeeSettings, canViewFinancials } from "../permissions";
 import { ForbiddenError, ValidationError } from "./errors";
 import { resolveFarmScope } from "./scope";
 
-export type MonthFees = Fees & { month: string; invoices: number };
+export type MonthFees = Fees & { month: string; invoices: number; rates: FeeRates };
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
@@ -15,7 +15,12 @@ async function scopeForFees(db: Db, actor: Actor, farmId: string | undefined) {
   const scoped = await resolveFarmScope(db, actor, farmId, { entity: "fee_statement" });
   if (!canViewFinancials(actor, scoped)) throw new ForbiddenError("Only the farm owner can see fees.");
   const [farm] = await db.select().from(farms).where(eq(farms.id, scoped));
-  return farm;
+  const changes: DatedRates[] = await db
+    .select({ effectiveFrom: feeRates.effectiveFrom, feeModel: feeRates.feeModel, msfRateBps: feeRates.msfRateBps, marketingLevyBps: feeRates.marketingLevyBps })
+    .from(feeRates)
+    .where(eq(feeRates.farmId, farm.id));
+  const starting: FeeRates = { feeModel: farm.feeModel, msfRateBps: farm.msfRateBps, marketingLevyBps: farm.marketingLevyBps };
+  return { ...farm, starting, changes, ratesIn: (month: string) => ratesFor(month, starting, changes) };
 }
 
 /** Invoiced revenue per month for a farm between two dates (inclusive). */
@@ -53,7 +58,8 @@ export async function farmFeeStatement(db: Db, actor: Actor, opts: { farmId?: st
     const month = `${year}-${String(m).padStart(2, "0")}`;
     const got = byMonth.get(month);
     if (m > lastMonth && !got) continue;
-    months.push({ month, invoices: got?.count ?? 0, ...feesOn(got?.revenue ?? 0, farm) });
+    const rates = farm.ratesIn(month);
+    months.push({ month, invoices: got?.count ?? 0, rates, ...feesOn(got?.revenue ?? 0, rates) });
   }
   // Leave out empty months before the first invoice, keeping at least the latest month.
   while (months.length > 1 && months[0].invoices === 0) months.shift();
@@ -81,7 +87,9 @@ export async function farmFeeStatement(db: Db, actor: Actor, opts: { farmId?: st
     : null;
 
   return {
-    farm: { id: farm.id, name: farm.name, feeModel: farm.feeModel, msfRateBps: farm.msfRateBps, marketingLevyBps: farm.marketingLevyBps },
+    farm: { id: farm.id, name: farm.name },
+    // The rates in force this month.
+    current: farm.ratesIn(today.slice(0, 7)),
     year,
     month: opts.month ?? null,
     years: yearList,
@@ -95,9 +103,8 @@ export async function farmFeeStatement(db: Db, actor: Actor, opts: { farmId?: st
 export type FarmFeesRow = {
   farmId: string;
   farmName: string;
-  feeModel: "msf" | "set_fee";
-  msfRateBps: number;
-  marketingLevyBps: number;
+  /** The rates in force this month. */
+  current: FeeRates;
   thisMonth: Fees;
   lastMonth: Fees;
   yearToDate: Fees;
@@ -116,15 +123,13 @@ export async function networkFees(db: Db, actor: Actor, opts: { today?: string }
 
   const rows: FarmFeesRow[] = [];
   for (const farm of farmRows) {
-    await scopeForFees(db, actor, farm.id); // audited per farm
+    const scoped = await scopeForFees(db, actor, farm.id); // audited per farm
     const byMonth = await revenueByMonth(db, farm.id, from, today);
-    const fees = (m: string) => feesOn(byMonth.get(m)?.revenue ?? 0, farm);
+    const fees = (m: string) => feesOn(byMonth.get(m)?.revenue ?? 0, scoped.ratesIn(m));
     rows.push({
       farmId: farm.id,
       farmName: farm.name,
-      feeModel: farm.feeModel,
-      msfRateBps: farm.msfRateBps,
-      marketingLevyBps: farm.marketingLevyBps,
+      current: scoped.ratesIn(month),
       thisMonth: fees(month),
       lastMonth: fees(last),
       // Year to date fees: each month rounded, as on the farm's statement.
@@ -150,4 +155,57 @@ export async function networkFees(db: Db, actor: Actor, opts: { today?: string }
     rows,
     totals: { thisMonth: addFees(rows.map((r) => r.thisMonth)), lastMonth: addFees(rows.map((r) => r.lastMonth)), yearToDate: addFees(rows.map((r) => r.yearToDate)) },
   };
+}
+
+/**
+ * A farm's fee rates over time: the starting rates, then each dated change with who made it.
+ * Anyone who can see the farm's fees can see these.
+ */
+export async function feeRateHistory(db: Db, actor: Actor, farmId: string) {
+  const farm = await scopeForFees(db, actor, farmId);
+  const rows = await db
+    .select({
+      id: feeRates.id,
+      effectiveFrom: feeRates.effectiveFrom,
+      feeModel: feeRates.feeModel,
+      msfRateBps: feeRates.msfRateBps,
+      marketingLevyBps: feeRates.marketingLevyBps,
+      note: feeRates.note,
+      createdAt: feeRates.createdAt,
+      createdBy: sql<string>`coalesce(${users.name}, ${users.email})`,
+    })
+    .from(feeRates)
+    .innerJoin(users, eq(users.id, feeRates.createdBy))
+    .where(eq(feeRates.farmId, farm.id))
+    .orderBy(asc(feeRates.effectiveFrom));
+  return { starting: farm.starting, changes: rows };
+}
+
+/**
+ * Change a farm's fee rates from the first of a month ("2027-04"). Months before keep their rates.
+ * A second change for the same month replaces the first. zmmc_admin only.
+ */
+export async function setFeeRates(
+  db: Db,
+  actor: Actor,
+  input: { farmId: string; from: string; feeModel: "msf" | "set_fee"; msfRateBps: number; marketingLevyBps: number; note?: string | null; today?: string },
+) {
+  if (!canManageFeeSettings(actor)) throw new ForbiddenError("Only a ZMMC admin can change fee rates.");
+  const farmId = await resolveFarmScope(db, actor, input.farmId, { entity: "fee_rates", action: "farm_data.update" });
+  if (!MONTH.test(input.from)) throw new ValidationError("Choose the month the new rates start.");
+  const thisYear = Number((input.today ?? todayInLondon()).slice(0, 4));
+  if (Number(input.from.slice(0, 4)) < 2020 || Number(input.from.slice(0, 4)) > thisYear + 2) throw new ValidationError("Choose a month within the next two years.");
+  if (input.feeModel !== "msf" && input.feeModel !== "set_fee") throw new ValidationError("Choose how the farm pays.");
+  for (const [bps, what] of [[input.msfRateBps, "Management Service Fee"], [input.marketingLevyBps, "Marketing Levy"]] as const) {
+    if (!Number.isInteger(bps) || bps < 0 || bps > 10_000) throw new ValidationError(`Enter the ${what} as a percentage from 0 to 100.`);
+  }
+  const note = input.note?.trim() || null;
+  if (note && note.length > 500) throw new ValidationError("Keep the note to 500 characters.");
+  const values = { feeModel: input.feeModel, msfRateBps: input.msfRateBps, marketingLevyBps: input.marketingLevyBps, note, createdBy: actor.userId, createdAt: new Date() };
+  const [row] = await db
+    .insert(feeRates)
+    .values({ farmId, effectiveFrom: `${input.from}-01`, ...values })
+    .onConflictDoUpdate({ target: [feeRates.farmId, feeRates.effectiveFrom], set: values })
+    .returning();
+  return row;
 }

@@ -8,7 +8,8 @@ export const farms = pgTable("farms", {
   name: text("name").notNull(),
   territory: text("territory"),
   feeModel: feeModelEnum("fee_model").notNull().default("msf"),
-  // Fee rates in basis points (600 = 6%). Integers, like money. Changed only by zmmc_admin.
+  // Starting fee rates in basis points (600 = 6%). Integers, like money. Later changes are dated
+  // rows in fee_rates (zmmc_admin only), so these stay as the rates before the first change.
   msfRateBps: integer("msf_rate_bps").notNull().default(DEFAULT_FEE_RATES.msfRateBps),
   marketingLevyBps: integer("marketing_levy_bps").notNull().default(DEFAULT_FEE_RATES.marketingLevyBps),
   status: farmStatusEnum("status").notNull().default("onboarding"),

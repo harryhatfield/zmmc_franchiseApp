@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "@/db/connect";
 import { auditLog, customers, farms, invoices, orders, packagingDays, seasons, users } from "@/db/schema";
-import { bpsOf, feesOn } from "@/lib/fees";
+import { addMonths, bpsOf, feesOn, parsePercent, ratesFor } from "@/lib/fees";
 import { createTestDb } from "@/test/db";
 import type { Actor } from "../permissions";
-import { ForbiddenError, farmFeeStatement, networkFees } from ".";
+import { ForbiddenError, farmFeeStatement, feeRateHistory, networkFees, setFeeRates } from ".";
 import { eq } from "drizzle-orm";
 
 let db: Db;
@@ -13,6 +13,7 @@ let owner: Actor;
 let staff: Actor;
 let ownerB: Actor;
 let ops: Actor;
+let admin: Actor;
 let farmA: string;
 let farmB: string;
 const today = "2027-03-15";
@@ -33,12 +34,14 @@ beforeAll(async () => {
       { email: "s@a.example", role: "farm_staff", farmId: a.id },
       { email: "o@b.example", role: "farm_owner", farmId: b.id },
       { email: "ops@zmmc.example", role: "zmmc_ops" },
+      { email: "admin@zmmc.example", name: "Ada", role: "zmmc_admin" },
     ])
     .returning();
   owner = { userId: rows[0].id, role: "farm_owner", farmId: a.id };
   staff = { userId: rows[1].id, role: "farm_staff", farmId: a.id };
   ownerB = { userId: rows[2].id, role: "farm_owner", farmId: b.id };
   ops = { userId: rows[3].id, role: "zmmc_ops", farmId: null };
+  admin = { userId: rows[4].id, role: "zmmc_admin", farmId: null };
 
   // Invoices: Alpha in Feb (two) and Mar 2027 and Dec 2026; Bravo in Mar.
   let n = 1;
@@ -69,6 +72,28 @@ describe("fee calculation", () => {
     expect(bpsOf(123_456, 600)).toBe(7407);
     expect(feesOn(223_456, { feeModel: "msf", msfRateBps: 600, marketingLevyBps: 100 })).toEqual({ revenuePence: 223_456, msfPence: 13_407, levyPence: 2235, totalPence: 15_642 });
     expect(feesOn(100_000, { feeModel: "set_fee", msfRateBps: 600, marketingLevyBps: 100 })).toEqual({ revenuePence: 100_000, msfPence: 0, levyPence: 0, totalPence: 0 });
+  });
+});
+
+describe("rates over time", () => {
+  const start = { feeModel: "msf" as const, msfRateBps: 600, marketingLevyBps: 100 };
+  it("a month uses the latest change on or before it", () => {
+    const changes = [
+      { effectiveFrom: "2027-06-01", feeModel: "set_fee" as const, msfRateBps: 0, marketingLevyBps: 0 },
+      { effectiveFrom: "2027-03-01", feeModel: "msf" as const, msfRateBps: 500, marketingLevyBps: 200 },
+    ];
+    expect(ratesFor("2027-02", start, changes)).toEqual(start);
+    expect(ratesFor("2027-03", start, changes).msfRateBps).toBe(500);
+    expect(ratesFor("2027-05", start, changes).marketingLevyBps).toBe(200);
+    expect(ratesFor("2027-06", start, changes).feeModel).toBe("set_fee");
+  });
+  it("reads percentages and moves months", () => {
+    expect(parsePercent("6")).toBe(600);
+    expect(parsePercent("1.25%")).toBe(125);
+    expect(parsePercent("6.125")).toHaveProperty("error");
+    expect(parsePercent("101")).toHaveProperty("error");
+    expect(addMonths("2026-12", 1)).toBe("2027-01");
+    expect(addMonths("2027-01", -1)).toBe("2026-12");
   });
 });
 
@@ -118,5 +143,38 @@ describe("network fees", () => {
     expect(n.lastMonth).toBe("2026-12");
     expect(n.rows[0].lastMonth.revenuePence).toBe(50_000);
     expect(n.rows[0].yearToDate.revenuePence).toBe(0);
+  });
+});
+
+describe("changing fee rates", () => {
+  it("zmmc_admin only", async () => {
+    const input = { farmId: farmA, from: "2027-03", feeModel: "msf" as const, msfRateBps: 500, marketingLevyBps: 200, today };
+    await expect(setFeeRates(db, ops, input)).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(setFeeRates(db, owner, input)).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(setFeeRates(db, admin, { ...input, from: "2027-13" })).rejects.toThrow(/month/);
+    await expect(setFeeRates(db, admin, { ...input, msfRateBps: 10_001 })).rejects.toThrow(/0 to 100/);
+  });
+
+  it("from March, MSF 5% and levy 2%: February keeps 6% and 1%, kept separate", async () => {
+    await setFeeRates(db, admin, { farmId: farmA, from: "2027-03", feeModel: "msf", msfRateBps: 450, marketingLevyBps: 200, today });
+    // A second change for the same month replaces the first.
+    await setFeeRates(db, admin, { farmId: farmA, from: "2027-03", feeModel: "msf", msfRateBps: 500, marketingLevyBps: 200, note: "Agreed", today });
+    const s = await farmFeeStatement(db, owner, { today });
+    const [feb, mar] = s.months;
+    expect(feb).toMatchObject({ msfPence: 13_407, levyPence: 2235, rates: { msfRateBps: 600, marketingLevyBps: 100 } });
+    expect(mar).toMatchObject({ revenuePence: 80_000, msfPence: 4000, levyPence: 1600, totalPence: 5600, rates: { msfRateBps: 500 } });
+    expect(s.current).toMatchObject({ msfRateBps: 500, marketingLevyBps: 200 });
+    const h = await feeRateHistory(db, ops, farmA);
+    expect(h.starting.msfRateBps).toBe(600);
+    expect(h.changes).toMatchObject([{ effectiveFrom: "2027-03-01", msfRateBps: 500, note: "Agreed", createdBy: "Ada" }]);
+    const n = await networkFees(db, ops, { today });
+    expect(n.rows[0]).toMatchObject({ current: { msfRateBps: 500 }, lastMonth: { msfPence: 13_407 }, thisMonth: { msfPence: 4000, levyPence: 1600 } });
+  });
+
+  it("a farm moved to a set fee pays nothing from that month", async () => {
+    await setFeeRates(db, admin, { farmId: farmA, from: "2027-03", feeModel: "set_fee", msfRateBps: 0, marketingLevyBps: 0, today });
+    const s = await farmFeeStatement(db, owner, { today });
+    expect(s.months[1]).toMatchObject({ totalPence: 0, rates: { feeModel: "set_fee" } });
+    expect(s.months[0].totalPence).toBe(15_642);
   });
 });

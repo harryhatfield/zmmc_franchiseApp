@@ -52,9 +52,46 @@ export function monthLabel(month: string): string {
   return `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
 }
 
+/** "2026-12" plus 1 is "2027-01"; negative counts go back. */
+export function addMonths(month: string, n: number): string {
+  const i = Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1 + n;
+  return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`;
+}
+
 /** The month before "2027-01" is "2026-12". */
 export function previousMonth(month: string): string {
   const y = Number(month.slice(0, 4));
   const m = Number(month.slice(5, 7));
   return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
+}
+
+export type DatedRates = FeeRates & { effectiveFrom: string };
+
+/**
+ * The rates for a month ("2027-03"): the latest dated change on or before it,
+ * or the starting rates before any change.
+ */
+export function ratesFor(month: string, starting: FeeRates, changes: readonly DatedRates[]): FeeRates {
+  let found: FeeRates = starting;
+  for (const c of [...changes].sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom))) {
+    if (c.effectiveFrom.slice(0, 7) <= month) found = c;
+  }
+  return { feeModel: found.feeModel, msfRateBps: found.msfRateBps, marketingLevyBps: found.marketingLevyBps };
+}
+
+export const sameRates = (a: FeeRates, b: FeeRates) =>
+  a.feeModel === b.feeModel && (a.feeModel === "set_fee" || (a.msfRateBps === b.msfRateBps && a.marketingLevyBps === b.marketingLevyBps));
+
+/** "6" or "1.25" (per cent) to basis points; up to two decimals, 0 to 100. */
+export function parsePercent(input: string): number | { error: string } {
+  const t = input.trim().replace(/%$/, "").trim();
+  if (!/^\d{1,3}(\.\d{1,2})?$/.test(t)) return { error: "Enter a percentage, for example 6 or 1.5." };
+  const bps = Math.round(Number(t) * 100);
+  if (bps > 10_000) return { error: "A percentage cannot be over 100." };
+  return bps;
+}
+
+/** "6% + 1%" or "Set fee". */
+export function describeRates(r: FeeRates): string {
+  return r.feeModel === "msf" ? `MSF ${formatBps(r.msfRateBps)} · levy ${formatBps(r.marketingLevyBps)}` : "Set fee, by agreement";
 }
