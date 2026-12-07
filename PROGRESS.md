@@ -23,7 +23,7 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
 
 ## Decisions needed from Harry
 
-- Fee statements: should they show ZMMC's address, company number and bank details for payment? Is VAT charged on the fees? Should statements be emailed to the owner when made? None of these is built yet.
+- ZMMC's details for statements: enter them in admin > Fees > ZMMC details (company name, address, company number, VAT number, bank details) on staging and, later, production.
 - Maciej still to confirm the unfit reasons list (see Slaughter day).
 
 ## Decided
@@ -135,10 +135,13 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
   - Admin > a farm's franchise fees > **Fee rates**: the starting rates and each dated change, with who set it and a note. `zmmc_admin` changes them (Management Service Fee %, Marketing Levy %, or a set fee by agreement) from the start of a chosen month; ops see them.
   - Each month uses the rates in force that month, so past months keep theirs. A second change for the same month replaces the first. The farm's own rates stay as the starting rates.
   - MSF and levy are kept as separate amounts throughout. A month's page shows the **ZMMC invoice for the month**: an MSF line and a levy line, each with its rate and the revenue, then one total.
-- [x] **Monthly fee statements** (Vitest: 223 tests in total; browser walkthrough: 27 of 27 checks). Migration `0009_fee_statements`.
+- [x] **Monthly fee statements** (Vitest: 226 tests in total; browser walkthrough: 33 of 33 checks). Migrations `0009_fee_statements`, `0010_statement_vat_email_zmmc_details`.
   - When a calendar month ends, a statement is made for each farm on Management Service Fee: revenue (every invoice dated in the month), the MSF and the Marketing Levy as separate lines at that month's rates, and the total owed. Numbered FS00001 onwards. Set fee months and months with no invoices get none.
   - Dated the 1st of the next month, due 30 days later. The app has no background jobs, so a statement is made the first time anyone opens fees, the dashboard or the admin after the month ends. If that is more than a week into the month, it is dated that day, so the farm still gets 30 days.
   - Figures are frozen when made: later rate changes or invoices do not alter it. An invoice dated in the month after the statement was made is flagged ("invoices changed since"). A `zmmc_admin` can reissue an unpaid statement with a reason: a new number at the month's figures now, dated today, due in 30 days. The old one is kept, marked replaced.
+  - VAT (Harry, 07/12/2026): charged at 20% on the MSF and levy together, rounded to the penny, shown as its own line; the total owed includes it. Each statement keeps the VAT rate it was made at (the rate is `FEE_VAT_BPS` in `src/lib/fees.ts`). The monthly fee views show fees before VAT, and VAT on the month's ZMMC invoice.
+  - ZMMC details (Harry, 07/12/2026): admin > Fees > **ZMMC details**: company name, address, company number, VAT number, email, phone, bank account name, sort code and account number, shown on every statement and email. `zmmc_admin` edits; ops see them. Until the VAT number is set the statement is not labelled a VAT invoice, and the admin Fees page says what is missing.
+  - Emailed (Harry, 07/12/2026): each new statement is emailed to the farm's active owners (or the farm's contact email if it has no owner) with the lines, total, due date, bank details and a link to the printable copy. Sent after the next page load in the portal or admin, each statement once; a failed send is tried again on a later page load. Admin Fees shows when each was emailed. A reissued statement is emailed as a new one.
   - Status: Due, Overdue (past the due date, in red) or Paid. ZMMC (admin and ops) record the payment date, or clear one recorded by mistake.
   - Farm: Sales > Fees lists the statements with what is owed and overdue; each opens a printable statement (`/fee-statement/<id>`, print or save as PDF) with the farm's address, the two lines, the terms and the month's invoices. The dashboard fees card shows what is owed. Owner and ZMMC only.
   - Admin: **Fees** in the admin menu (`/admin/fees`): unpaid statements across the network (or all), with mark paid and reissue. The network dashboard has an "Owed on statements" column; each farm's fees page lists its statements.

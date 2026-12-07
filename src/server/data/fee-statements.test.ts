@@ -2,12 +2,17 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import type { Db } from "@/db/connect";
 import { customers, farms, feeStatements, invoices, orders, packagingDays, seasons, users } from "@/db/schema";
-import { statementDates, statementNumber, statementStatus } from "@/lib/fees";
+import { statementDates, statementNumber, statementStatus, withVat } from "@/lib/fees";
 import { createTestDb } from "@/test/db";
 import type { Actor } from "../permissions";
 import {
   ForbiddenError,
   allFeeStatements,
+  claimStatementsToEmail,
+  getZmmcDetails,
+  missingZmmcDetails,
+  releaseStatementEmail,
+  saveZmmcDetails,
   getFeeStatement,
   listFeeStatements,
   networkFees,
@@ -109,20 +114,22 @@ describe("making statements", () => {
       msfPence: 6000,
       marketingLevyBps: 100,
       levyPence: 1000,
-      totalPence: 7000,
+      vatRateBps: 2000,
+      vatPence: 1400,
+      totalPence: 8400,
       statementDate: "2027-02-01",
       dueDate: "2027-03-03",
       status: "due",
       revenueNow: null,
     });
-    expect(s).toMatchObject({ outstandingPence: 7000, overduePence: 0, nextDue: "2027-03-03" });
+    expect(s).toMatchObject({ outstandingPence: 8400, overduePence: 0, nextDue: "2027-03-03" });
   });
 
   it("looking again makes no second statement; February's comes when February ends", async () => {
     await listFeeStatements(db, owner, { today: "2027-02-20" });
     const s = await listFeeStatements(db, owner, { today: "2027-03-02" });
     expect(s.statements.map((x) => x.month)).toEqual(["2027-02", "2027-01"]);
-    expect(s.statements[0]).toMatchObject({ revenuePence: 223_456, invoiceCount: 2, msfPence: 13_407, levyPence: 2235, totalPence: 15_642, dueDate: "2027-03-31" });
+    expect(s.statements[0]).toMatchObject({ revenuePence: 223_456, invoiceCount: 2, msfPence: 13_407, levyPence: 2235, vatPence: 3128, totalPence: 18_770, dueDate: "2027-03-31" });
     expect(s.statements[1].number).toBeLessThan(s.statements[0].number);
     const all = await db.select().from(feeStatements).where(eq(feeStatements.farmId, farmA));
     expect(all).toHaveLength(2);
@@ -167,18 +174,18 @@ describe("who can see and change statements", () => {
     await recordFeePayment(db, ops, { statementId: jan.id, paidOn: "2027-02-10", today: "2027-03-02" });
     const after = await listFeeStatements(db, owner, { today: "2027-03-02" });
     expect(after.statements.find((s) => s.month === "2027-01")!.status).toBe("paid");
-    expect(after.outstandingPence).toBe(15_642);
+    expect(after.outstandingPence).toBe(18_770);
   });
 
   it("overdue once the due date passes, on the farm and in the network totals", async () => {
     const s = await listFeeStatements(db, owner, { today: "2027-04-01" });
     expect(s.statements.find((x) => x.month === "2027-02")!.status).toBe("overdue");
-    expect(s.overduePence).toBe(15_642);
+    expect(s.overduePence).toBe(18_770);
     const n = await networkFees(db, ops, { today: "2027-04-01" });
-    expect(n.rows.find((r) => r.farmId === farmA)).toMatchObject({ overduePence: 15_642 });
+    expect(n.rows.find((r) => r.farmId === farmA)).toMatchObject({ overduePence: 18_770 });
     const all = await allFeeStatements(db, ops, { today: "2027-04-01" });
     expect(all.statements.every((x) => x.status !== "paid")).toBe(true);
-    expect(all.overduePence).toBeGreaterThanOrEqual(15_642);
+    expect(all.overduePence).toBeGreaterThanOrEqual(18_770);
   });
 });
 
@@ -198,7 +205,7 @@ describe("reissuing a statement", () => {
     await expect(replaceFeeStatement(db, admin, { statementId: feb.id, reason: " ", today: "2027-03-05" })).rejects.toThrow(/why/);
     const created = await replaceFeeStatement(db, admin, { statementId: feb.id, reason: "Late invoice", today: "2027-03-05" });
     // February's rates are now 5% and 2% (changed above), so the reissue uses them.
-    expect(created).toMatchObject({ revenuePence: 233_456, invoiceCount: 3, msfPence: 11_673, levyPence: 4669, totalPence: 16_342, statementDate: "2027-03-05", dueDate: "2027-04-04" });
+    expect(created).toMatchObject({ revenuePence: 233_456, invoiceCount: 3, msfPence: 11_673, levyPence: 4669, vatPence: 3268, totalPence: 19_610, statementDate: "2027-03-05", dueDate: "2027-04-04" });
     const old = await getFeeStatement(db, ops, feb.id, { today: "2027-03-05" });
     expect(old.statement).toMatchObject({ isCurrent: false, replaceReason: "Late invoice" });
     expect(old.replacement?.id).toBe(created.id);
@@ -207,5 +214,49 @@ describe("reissuing a statement", () => {
     // March's was made when the April check above looked.
     expect(list.statements.map((x) => x.month)).toEqual(["2027-03", "2027-02", "2027-01"]);
     expect(list.statements[1]).toMatchObject({ id: created.id, revenueNow: null });
+  });
+});
+
+describe("VAT", () => {
+  it("20% on the MSF and levy together, rounded to the penny", () => {
+    expect(withVat({ msfPence: 13_407, levyPence: 2235 })).toEqual({ netPence: 15_642, vatRateBps: 2000, vatPence: 3128, grossPence: 18_770 });
+  });
+});
+
+describe("ZMMC details", () => {
+  it("zmmc_admin only; checked and tidied", async () => {
+    await expect(saveZmmcDetails(db, ops, { zmmcName: "ZMMC Ltd" })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(saveZmmcDetails(db, owner, { zmmcName: "ZMMC Ltd" })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(saveZmmcDetails(db, admin, { bankSortCode: "12345" })).rejects.toThrow(/sort code/);
+    await expect(saveZmmcDetails(db, admin, { bankAccountNumber: "1234" })).rejects.toThrow(/eight digits/);
+    await expect(saveZmmcDetails(db, admin, { zmmcVatNumber: "nope" })).rejects.toThrow(/VAT number/);
+    expect(missingZmmcDetails(await getZmmcDetails(db))).toContain("VAT number");
+    await saveZmmcDetails(db, admin, {
+      zmmcName: "Example Co Ltd",
+      zmmcAddress: "1 Road\nTown",
+      zmmcVatNumber: "gb 123 4567 89",
+      bankAccountName: "Example Co Ltd",
+      bankSortCode: "123456",
+      bankAccountNumber: "12345678",
+    });
+    const d = await getZmmcDetails(db);
+    expect(d).toMatchObject({ zmmcVatNumber: "GB 123 4567 89", bankSortCode: "12-34-56" });
+    expect(missingZmmcDetails(d)).toEqual([]);
+  });
+});
+
+describe("emailing statements", () => {
+  it("each unpaid current statement is claimed once, to the farm's owners", async () => {
+    const first = await claimStatementsToEmail(db);
+    expect(first.length).toBeGreaterThan(0);
+    expect(first.every((s) => s.to.includes("o@a.example"))).toBe(true);
+    // Paid and replaced statements are not sent.
+    const paid = await db.select().from(feeStatements).where(eq(feeStatements.isCurrent, false));
+    expect(first.some((s) => paid.some((p) => p.id === s.id))).toBe(false);
+    expect(first.some((s) => s.month === "2027-01")).toBe(false);
+    expect(await claimStatementsToEmail(db)).toEqual([]);
+    // A failed send is released and tried again.
+    await releaseStatementEmail(db, first[0].id);
+    expect((await claimStatementsToEmail(db)).map((s) => s.id)).toEqual([first[0].id]);
   });
 });

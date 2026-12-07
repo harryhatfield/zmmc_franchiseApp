@@ -61,9 +61,15 @@ export const feeStatements = pgTable(
     msfPence: integer("msf_pence").notNull(),
     marketingLevyBps: integer("marketing_levy_bps").notNull(),
     levyPence: integer("levy_pence").notNull(),
+    // VAT on the MSF and levy together, at the rate when the statement was made (2000 = 20%).
+    vatRateBps: integer("vat_rate_bps").notNull().default(0),
+    vatPence: integer("vat_pence").notNull().default(0),
+    /** MSF + levy + VAT: what the farm pays. */
     totalPence: integer("total_pence").notNull(),
     statementDate: date("statement_date").notNull(),
     dueDate: date("due_date").notNull(),
+    /** When the statement was emailed to the farm's owners; null until sent. */
+    emailedAt: timestamp("emailed_at", { withTimezone: true }),
     paidOn: date("paid_on"),
     paidRecordedBy: text("paid_recorded_by").references(() => users.id),
     isCurrent: boolean("is_current").notNull().default(true),
@@ -78,7 +84,8 @@ export const feeStatements = pgTable(
     index("fee_statements_farm_id_idx").on(t.farmId),
     uniqueIndex("fee_statements_farm_month_current_uq").on(t.farmId, t.month).where(sql`${t.isCurrent}`),
     check("fee_statements_month_first", sql`extract(day from ${t.month}) = 1`),
-    check("fee_statements_total", sql`${t.totalPence} = ${t.msfPence} + ${t.levyPence}`),
+    check("fee_statements_total", sql`${t.totalPence} = ${t.msfPence} + ${t.levyPence} + ${t.vatPence}`),
+    check("fee_statements_vat_range", sql`${t.vatRateBps} between 0 and 10000`),
     check(
       "fee_statements_replace_complete",
       sql`${t.isCurrent} or (${t.replacedAt} is not null and ${t.replacedBy} is not null and ${t.replaceReason} is not null)`,

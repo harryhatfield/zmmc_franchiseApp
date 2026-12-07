@@ -71,6 +71,13 @@
       "when": 1796672309609,
       "tag": "0009_fee_statements",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796674457425,
+      "tag": "0010_statement_vat_email_zmmc_details",
+      "breakpoints": true
     }
   ]
 }

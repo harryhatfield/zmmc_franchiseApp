@@ -12,6 +12,17 @@ export const networkSettings = pgTable(
     id: boolean("id").primaryKey().default(true),
     // Batch mortality alert threshold in basis points (700 = 7%), same for every farm.
     mortalityAlertBps: integer("mortality_alert_bps").notNull().default(DEFAULT_MORTALITY_ALERT_BPS),
+    // ZMMC's own details, printed on fee statements (a VAT invoice needs the name, address and
+    // VAT number). Bank details tell the farm where to pay. Edited by zmmc_admin.
+    zmmcName: text("zmmc_name"),
+    zmmcAddress: text("zmmc_address"),
+    zmmcCompanyNumber: text("zmmc_company_number"),
+    zmmcVatNumber: text("zmmc_vat_number"),
+    zmmcEmail: text("zmmc_email"),
+    zmmcPhone: text("zmmc_phone"),
+    bankAccountName: text("bank_account_name"),
+    bankSortCode: text("bank_sort_code"),
+    bankAccountNumber: text("bank_account_number"),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     updatedBy: text("updated_by").references(() => users.id),
   },

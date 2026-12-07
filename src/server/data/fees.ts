@@ -1,8 +1,8 @@
 import { and, asc, eq, gte, inArray, lte, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db/connect";
-import { customers, farms, feeRates, feeStatements, invoices, orders, packagingDays, users } from "@/db/schema";
+import { customers, farms, feeRates, feeStatements, invoices, networkSettings, orders, packagingDays, users } from "@/db/schema";
 import { addDays, todayInLondon } from "@/lib/dates";
-import { type DatedRates, type FeeRates, type Fees, FEE_TERMS_DAYS, addFees, addMonths, feesOn, previousMonth, ratesFor, statementDates, statementStatus } from "@/lib/fees";
+import { type DatedRates, type FeeRates, type Fees, FEE_TERMS_DAYS, FEE_VAT_BPS, addFees, addMonths, feesOn, previousMonth, ratesFor, statementDates, statementStatus, withVat } from "@/lib/fees";
 import { type Actor, canAccessAdminPanel, canManageFeeSettings, canViewFinancials } from "../permissions";
 import { ForbiddenError, ValidationError } from "./errors";
 import { resolveFarmScope } from "./scope";
@@ -28,6 +28,12 @@ async function scopeForFees(db: Db, actor: Actor, farmId: string | undefined, to
   const ratesIn = (month: string) => ratesFor(month, starting, changes);
   await makeDueStatements(db, farm.id, ratesIn, today);
   return { ...farm, starting, changes, ratesIn };
+}
+
+/** VAT and the total with VAT, as stored on a statement. */
+function vatFields(fees: Fees) {
+  const v = withVat(fees, FEE_VAT_BPS);
+  return { vatRateBps: v.vatRateBps, vatPence: v.vatPence, totalPence: v.grossPence };
 }
 
 /**
@@ -67,7 +73,7 @@ async function makeDueStatements(db: Db, farmId: string, ratesIn: (month: string
         msfPence: fees.msfPence,
         marketingLevyBps: rates.marketingLevyBps,
         levyPence: fees.levyPence,
-        totalPence: fees.totalPence,
+        ...vatFields(fees),
         ...statementDates(r.month, today),
       })
       .onConflictDoNothing();
@@ -310,10 +316,13 @@ const statementCols = {
   msfPence: feeStatements.msfPence,
   marketingLevyBps: feeStatements.marketingLevyBps,
   levyPence: feeStatements.levyPence,
+  vatRateBps: feeStatements.vatRateBps,
+  vatPence: feeStatements.vatPence,
   totalPence: feeStatements.totalPence,
   statementDate: feeStatements.statementDate,
   dueDate: feeStatements.dueDate,
   paidOn: feeStatements.paidOn,
+  emailedAt: feeStatements.emailedAt,
   createdAt: feeStatements.createdAt,
 };
 
@@ -492,11 +501,158 @@ export async function replaceFeeStatement(db: Db, actor: Actor, input: { stateme
       msfPence: fees.msfPence,
       marketingLevyBps: useRates.marketingLevyBps,
       levyPence: fees.levyPence,
-      totalPence: fees.totalPence,
+      ...vatFields(fees),
       statementDate: today,
       dueDate: addDays(today, FEE_TERMS_DAYS),
       createdBy: actor.userId,
     })
     .returning();
   return created;
+}
+
+// ---------------------------------------------------------------------------
+// ZMMC's details on statements, and emailing new statements.
+// ---------------------------------------------------------------------------
+
+export type ZmmcDetails = {
+  zmmcName: string | null;
+  zmmcAddress: string | null;
+  zmmcCompanyNumber: string | null;
+  zmmcVatNumber: string | null;
+  zmmcEmail: string | null;
+  zmmcPhone: string | null;
+  bankAccountName: string | null;
+  bankSortCode: string | null;
+  bankAccountNumber: string | null;
+};
+
+const zmmcCols = {
+  zmmcName: networkSettings.zmmcName,
+  zmmcAddress: networkSettings.zmmcAddress,
+  zmmcCompanyNumber: networkSettings.zmmcCompanyNumber,
+  zmmcVatNumber: networkSettings.zmmcVatNumber,
+  zmmcEmail: networkSettings.zmmcEmail,
+  zmmcPhone: networkSettings.zmmcPhone,
+  bankAccountName: networkSettings.bankAccountName,
+  bankSortCode: networkSettings.bankSortCode,
+  bankAccountNumber: networkSettings.bankAccountNumber,
+};
+
+/** ZMMC's name, address, numbers and bank details, as printed on every statement. Not farm data. */
+export async function getZmmcDetails(db: Db): Promise<ZmmcDetails> {
+  const [row] = await db.select(zmmcCols).from(networkSettings).limit(1);
+  return row ?? Object.fromEntries(Object.keys(zmmcCols).map((k) => [k, null])) as ZmmcDetails;
+}
+
+/** What a statement needs that is not yet filled in. */
+export function missingZmmcDetails(d: ZmmcDetails): string[] {
+  const need: [keyof ZmmcDetails, string][] = [
+    ["zmmcName", "company name"],
+    ["zmmcAddress", "address"],
+    ["zmmcVatNumber", "VAT number"],
+    ["bankAccountName", "bank account name"],
+    ["bankSortCode", "sort code"],
+    ["bankAccountNumber", "account number"],
+  ];
+  return need.filter(([k]) => !d[k]?.trim()).map(([, label]) => label);
+}
+
+/** Save ZMMC's details. zmmc_admin only. Sort code is stored as 12-34-56. */
+export async function saveZmmcDetails(db: Db, actor: Actor, input: Partial<Record<keyof ZmmcDetails, string | null | undefined>>) {
+  if (!canManageFeeSettings(actor)) throw new ForbiddenError("Only a ZMMC admin can change ZMMC's details.");
+  const v = (s: string | null | undefined) => s?.trim() || null;
+  const values: ZmmcDetails = {
+    zmmcName: v(input.zmmcName),
+    zmmcAddress: v(input.zmmcAddress),
+    zmmcCompanyNumber: v(input.zmmcCompanyNumber)?.toUpperCase() ?? null,
+    zmmcVatNumber: v(input.zmmcVatNumber)?.toUpperCase().replace(/\s+/g, " ") ?? null,
+    zmmcEmail: v(input.zmmcEmail),
+    zmmcPhone: v(input.zmmcPhone),
+    bankAccountName: v(input.bankAccountName),
+    bankSortCode: null,
+    bankAccountNumber: v(input.bankAccountNumber)?.replace(/\s+/g, "") ?? null,
+  };
+  const sort = v(input.bankSortCode)?.replace(/[\s-]/g, "");
+  if (sort) {
+    if (!/^\d{6}$/.test(sort)) throw new ValidationError("Enter the sort code as six digits, such as 12-34-56.");
+    values.bankSortCode = `${sort.slice(0, 2)}-${sort.slice(2, 4)}-${sort.slice(4)}`;
+  }
+  if (values.bankAccountNumber && !/^\d{8}$/.test(values.bankAccountNumber)) throw new ValidationError("Enter the account number as eight digits.");
+  if (values.zmmcCompanyNumber && !/^[A-Z0-9]{8}$/.test(values.zmmcCompanyNumber)) throw new ValidationError("Enter the company number as eight characters, such as 01234567.");
+  if (values.zmmcVatNumber && !/^(GB)?\s?\d{3}\s?\d{4}\s?\d{2}(\s?\d{3})?$/.test(values.zmmcVatNumber)) throw new ValidationError("Enter the VAT number, such as GB 123 4567 89.");
+  if (values.zmmcEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.zmmcEmail)) throw new ValidationError("Enter a valid email address.");
+  for (const [k, max] of [["zmmcName", 120], ["zmmcAddress", 400], ["zmmcPhone", 40], ["bankAccountName", 120]] as const) {
+    if ((values[k]?.length ?? 0) > max) throw new ValidationError(`That is too long: ${max} characters at most.`);
+  }
+  await db
+    .insert(networkSettings)
+    .values({ id: true, ...values, updatedBy: actor.userId, updatedAt: new Date() })
+    .onConflictDoUpdate({ target: networkSettings.id, set: { ...values, updatedBy: actor.userId, updatedAt: new Date() } });
+  return values;
+}
+
+export type StatementEmail = {
+  id: string;
+  number: number;
+  farmName: string;
+  month: string;
+  msfPence: number;
+  msfRateBps: number;
+  levyPence: number;
+  marketingLevyBps: number;
+  vatPence: number;
+  vatRateBps: number;
+  totalPence: number;
+  dueDate: string;
+  to: string[];
+};
+
+/**
+ * Current unpaid statements not yet emailed, claimed so that no other request emails them too.
+ * Goes to the farm's active owners, or the farm's contact email if it has none. Statements with
+ * nobody to send to are left unclaimed. Not a user read: called by the app itself.
+ */
+export async function claimStatementsToEmail(db: Db, limit = 20): Promise<StatementEmail[]> {
+  const rows = await db
+    .select({ id: feeStatements.id, farmId: feeStatements.farmId })
+    .from(feeStatements)
+    .where(and(eq(feeStatements.isCurrent, true), sql`${feeStatements.emailedAt} is null`, sql`${feeStatements.paidOn} is null`))
+    .limit(limit);
+  const out: StatementEmail[] = [];
+  for (const r of rows) {
+    const owners = await db
+      .select({ email: users.email })
+      .from(users)
+      .where(and(eq(users.farmId, r.farmId), eq(users.role, "farm_owner"), sql`${users.disabledAt} is null`));
+    const [farm] = await db.select({ name: farms.name, contactEmail: farms.contactEmail }).from(farms).where(eq(farms.id, r.farmId));
+    const to = owners.length ? owners.map((o) => o.email) : farm.contactEmail ? [farm.contactEmail] : [];
+    if (!to.length) continue;
+    const [claimed] = await db
+      .update(feeStatements)
+      .set({ emailedAt: new Date() })
+      .where(and(eq(feeStatements.id, r.id), sql`${feeStatements.emailedAt} is null`))
+      .returning();
+    if (!claimed) continue; // another request got there first
+    out.push({
+      id: claimed.id,
+      number: claimed.number,
+      farmName: farm.name,
+      month: String(claimed.month).slice(0, 7),
+      msfPence: claimed.msfPence,
+      msfRateBps: claimed.msfRateBps,
+      levyPence: claimed.levyPence,
+      marketingLevyBps: claimed.marketingLevyBps,
+      vatPence: claimed.vatPence,
+      vatRateBps: claimed.vatRateBps,
+      totalPence: claimed.totalPence,
+      dueDate: claimed.dueDate,
+      to,
+    });
+  }
+  return out;
+}
+
+/** Undo a claim when the email failed, so the next request tries again. */
+export async function releaseStatementEmail(db: Db, statementId: string) {
+  await db.update(feeStatements).set({ emailedAt: null }).where(eq(feeStatements.id, statementId));
 }

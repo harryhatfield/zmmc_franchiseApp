@@ -23,10 +23,13 @@ export function StatusBadge({ status }: { status: StatementStatus }) {
 export function StatementList({
   statements,
   showFarm = false,
+  showEmailed = false,
   actions,
 }: {
   statements: (FeeStatementSummary & { farmName?: string })[];
   showFarm?: boolean;
+  /** ZMMC: when each statement was emailed to the farm. */
+  showEmailed?: boolean;
   actions?: (s: FeeStatementSummary) => React.ReactNode;
 }) {
   if (!statements.length) return <p className="text-muted">No statements.</p>;
@@ -40,6 +43,7 @@ export function StatementList({
             <th scope="col" className="py-2 pr-3 font-medium">Month</th>
             <th scope="col" className="hidden py-2 pr-3 text-right font-medium sm:table-cell">Management Service Fee</th>
             <th scope="col" className="hidden py-2 pr-3 text-right font-medium sm:table-cell">Marketing Levy</th>
+            <th scope="col" className="hidden py-2 pr-3 text-right font-medium sm:table-cell">VAT</th>
             <th scope="col" className="py-2 pr-3 text-right font-medium">Total</th>
             <th scope="col" className="py-2 pr-3 font-medium">Due</th>
             <th scope="col" className="py-2 pr-3 font-medium">Status</th>
@@ -67,11 +71,15 @@ export function StatementList({
               <td className="hidden py-2 pr-3 text-right sm:table-cell">
                 {formatPence(s.levyPence)} <span className="text-muted">({formatBps(s.marketingLevyBps)})</span>
               </td>
+              <td className="hidden py-2 pr-3 text-right sm:table-cell">
+                {formatPence(s.vatPence)} <span className="text-muted">({formatBps(s.vatRateBps)})</span>
+              </td>
               <td className="py-2 pr-3 text-right font-semibold">{formatPence(s.totalPence)}</td>
               <td className="py-2 pr-3">{formatDate(s.dueDate)}</td>
               <td className="py-2 pr-3">
                 <StatusBadge status={s.status} />
                 {s.paidOn ? <span className="block text-xs text-muted">{formatDate(s.paidOn)}</span> : null}
+                {showEmailed ? <span className="block text-xs text-muted">{s.emailedAt ? `Emailed ${formatDate(s.emailedAt)}` : "Not emailed yet"}</span> : null}
               </td>
               {actions ? <td className="py-2">{actions(s)}</td> : null}
             </tr>

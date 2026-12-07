@@ -119,3 +119,13 @@ export function statementStatus(s: { paidOn: string | null; dueDate: string }, t
   if (s.paidOn) return "paid";
   return s.dueDate < today ? "overdue" : "due";
 }
+
+/** VAT on ZMMC's fees: the UK standard rate, in basis points. Each statement keeps the rate it was made at. */
+export const FEE_VAT_BPS = 2000;
+
+/** VAT on the MSF and levy together (rounded to the penny), and the total the farm pays. */
+export function withVat(fees: Pick<Fees, "msfPence" | "levyPence">, vatRateBps: number = FEE_VAT_BPS) {
+  const net = fees.msfPence + fees.levyPence;
+  const vatPence = bpsOf(net, vatRateBps);
+  return { netPence: net, vatRateBps, vatPence, grossPence: net + vatPence };
+}

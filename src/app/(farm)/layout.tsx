@@ -4,6 +4,7 @@ import { getDb } from "@/db/client";
 import { missingFarmProfile } from "@/lib/farm-profile";
 import { getFarm } from "@/server/data/farms";
 import { NotFoundError } from "@/server/data/errors";
+import { emailNewFeeStatements } from "@/server/fee-emails";
 import { requireFarmUser } from "@/server/session";
 import { exitFarmViewAction } from "../(admin)/actions";
 
@@ -19,6 +20,8 @@ export default async function FarmLayout({ children }: { children: React.ReactNo
   if (!user.viewingAsZmmc && (!user.name?.trim() || (user.role === "farm_owner" && missingFarmProfile(farm).length > 0))) {
     redirect("/welcome");
   }
+
+  emailNewFeeStatements();
 
   const nav: NavItem[] = [
     { href: "/dashboard", label: "Dashboard", short: "Home" },

@@ -10,7 +10,7 @@ import Invite from "@/emails/Invite";
 import { sendEmail } from "@/lib/email/send";
 import { env } from "@/lib/env";
 import { type ActionState, actionError, formObject, zodError } from "@/server/actions";
-import { addFarmUser, createFarm, getFarm, recordFeePayment, replaceFeeStatement, setFarmStatus, setFeeRates, updateFarmProfile } from "@/server/data";
+import { addFarmUser, createFarm, getFarm, recordFeePayment, replaceFeeStatement, saveZmmcDetails, setFarmStatus, setFeeRates, updateFarmProfile } from "@/server/data";
 import { parsePercent } from "@/lib/fees";
 import { auditLog } from "@/db/schema";
 import { FARM_VIEW_COOKIE, requireUser, requireZmmcUser } from "@/server/session";
@@ -198,6 +198,32 @@ export async function replaceFeeStatementAction(_prev: ActionState, formData: Fo
   }
   revalidatePath("/admin", "layout");
   backToFees(parsed.data.returnTo, "reissued");
+}
+
+const zmmcDetailsSchema = z.object({
+  zmmcName: z.string().max(120).optional(),
+  zmmcAddress: z.string().max(400).optional(),
+  zmmcCompanyNumber: z.string().max(20).optional(),
+  zmmcVatNumber: z.string().max(20).optional(),
+  zmmcEmail: z.string().max(254).optional(),
+  zmmcPhone: z.string().max(40).optional(),
+  bankAccountName: z.string().max(120).optional(),
+  bankSortCode: z.string().max(20).optional(),
+  bankAccountNumber: z.string().max(20).optional(),
+});
+
+/** ZMMC's details printed on fee statements (zmmc_admin; checked again in the data layer). */
+export async function saveZmmcDetailsAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireZmmcUser();
+  const parsed = zmmcDetailsSchema.safeParse(formObject(formData));
+  if (!parsed.success) return zodError(parsed.error);
+  try {
+    await saveZmmcDetails(getDb(), user, parsed.data);
+  } catch (error) {
+    return actionError(error);
+  }
+  revalidatePath("/admin", "layout");
+  return { ok: "ZMMC details saved." };
 }
 
 /** "View as farmer portal": open a farm's portal as ZMMC. */

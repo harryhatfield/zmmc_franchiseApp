@@ -26,7 +26,7 @@ export default async function FeesPage({ searchParams }: { searchParams: Promise
           Statements
         </h2>
         <p className="text-muted">
-          When a month ends, ZMMC&apos;s statement for it is made here: the Management Service Fee and Marketing Levy owed on that month&apos;s invoices, due within {FEE_TERMS_DAYS} days.
+          When a month ends, ZMMC&apos;s statement for it is made here: the Management Service Fee and Marketing Levy owed on that month&apos;s invoices, plus VAT, due within {FEE_TERMS_DAYS} days.
         </p>
         <OwedSummary {...owed} />
         {owed.statements.length ? <StatementList statements={owed.statements} /> : null}

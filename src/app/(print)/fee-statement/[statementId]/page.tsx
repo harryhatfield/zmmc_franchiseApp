@@ -6,7 +6,7 @@ import { linkClass } from "@/components/ui";
 import { getDb } from "@/db/client";
 import { FEE_TERMS_DAYS, formatBps, monthLabel, statementNumber } from "@/lib/fees";
 import { formatDate, formatPence } from "@/lib/format";
-import { getFeeStatement } from "@/server/data";
+import { getFeeStatement, getZmmcDetails } from "@/server/data";
 import { orNotFound, routeId } from "@/server/pages";
 import { requireUser } from "@/server/session";
 
@@ -16,7 +16,10 @@ export const metadata: Metadata = { title: "Fee statement" };
 export default async function FeeStatementPage({ params }: { params: Promise<{ statementId: string }> }) {
   const user = await requireUser();
   const id = routeId((await params).statementId);
-  const { statement: s, farm, invoices, replacement } = await orNotFound(getFeeStatement(getDb(), user, id));
+  const db = getDb();
+  const { statement: s, farm, invoices, replacement } = await orNotFound(getFeeStatement(db, user, id));
+  const zmmc = await getZmmcDetails(db);
+  const bank = zmmc.bankAccountName && zmmc.bankSortCode && zmmc.bankAccountNumber;
   const back = user.role === "zmmc_admin" || user.role === "zmmc_ops" ? `/admin/fees/${farm.id}` : "/fees";
 
   return (
@@ -41,11 +44,15 @@ export default async function FeeStatementPage({ params }: { params: Promise<{ s
 
       <header className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-teal pb-4">
         <div>
-          <p className="font-serif text-3xl font-semibold text-teal">The Zero Miles Meat Company®</p>
-          <p className="text-sm text-muted">Franchise fees</p>
+          <p className="font-serif text-3xl font-semibold text-teal">{zmmc.zmmcName ?? "The Zero Miles Meat Company®"}</p>
+          {zmmc.zmmcAddress ? <p className="whitespace-pre-line text-sm text-muted">{zmmc.zmmcAddress}</p> : null}
+          {zmmc.zmmcEmail || zmmc.zmmcPhone ? <p className="text-sm text-muted">{[zmmc.zmmcEmail, zmmc.zmmcPhone].filter(Boolean).join(" · ")}</p> : null}
+          {zmmc.zmmcVatNumber ? <p className="text-sm text-muted">VAT number {zmmc.zmmcVatNumber}</p> : null}
+          {zmmc.zmmcCompanyNumber ? <p className="text-sm text-muted">Company number {zmmc.zmmcCompanyNumber}</p> : null}
         </div>
         <div className="text-right">
           <h1 className="font-serif text-2xl font-semibold">Fee statement {statementNumber(s.number)}</h1>
+          {zmmc.zmmcVatNumber ? <p className="text-sm text-muted">VAT invoice for franchise fees</p> : null}
           <p>For {monthLabel(s.month)}</p>
           <p>Dated {formatDate(s.statementDate)}</p>
           <p className="print:hidden">
@@ -88,9 +95,20 @@ export default async function FeeStatementPage({ params }: { params: Promise<{ s
             <td className="py-2 pr-3 text-right">{formatBps(s.marketingLevyBps)}</td>
             <td className="py-2 text-right">{formatPence(s.levyPence)}</td>
           </tr>
+          <tr className="border-b border-ink/15">
+            <td className="py-2 pr-3" colSpan={2}>
+              Total before VAT
+            </td>
+            <td className="py-2 text-right">{formatPence(s.msfPence + s.levyPence)}</td>
+          </tr>
+          <tr className="border-b border-ink/15">
+            <td className="py-2 pr-3">VAT</td>
+            <td className="py-2 pr-3 text-right">{formatBps(s.vatRateBps)}</td>
+            <td className="py-2 text-right">{formatPence(s.vatPence)}</td>
+          </tr>
           <tr className="font-semibold">
             <td className="py-2 pr-3" colSpan={2}>
-              Total owed
+              Total owed, including VAT
             </td>
             <td className="py-2 text-right text-lg">{formatPence(s.totalPence)}</td>
           </tr>
@@ -101,6 +119,11 @@ export default async function FeeStatementPage({ params }: { params: Promise<{ s
         {s.paidOn
           ? `Paid ${formatDate(s.paidOn)}. Thank you.`
           : `Payment due within ${FEE_TERMS_DAYS} days, by ${formatDate(s.dueDate)}.`}
+        {!s.paidOn && bank ? (
+          <span className="mt-1 block">
+            Pay {zmmc.bankAccountName}, sort code {zmmc.bankSortCode}, account {zmmc.bankAccountNumber}, quoting {statementNumber(s.number)}.
+          </span>
+        ) : null}
       </p>
 
       <section className="space-y-2">
