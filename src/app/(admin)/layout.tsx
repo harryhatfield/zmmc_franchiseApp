@@ -4,6 +4,7 @@ import { requireZmmcUser } from "@/server/session";
 const NAV = [
   { href: "/admin", label: "Dashboard" },
   { href: "/admin/farms", label: "Farms" },
+  { href: "/admin/fees", label: "Fees" },
   { href: "/admin/tickets", label: "Tickets" },
 ];
 

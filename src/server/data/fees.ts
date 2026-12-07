@@ -1,8 +1,8 @@
 import { and, asc, eq, gte, inArray, lte, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db/connect";
-import { customers, farms, feeRates, invoices, orders, packagingDays, users } from "@/db/schema";
-import { todayInLondon } from "@/lib/dates";
-import { type DatedRates, type FeeRates, type Fees, addFees, feesOn, previousMonth, ratesFor } from "@/lib/fees";
+import { customers, farms, feeRates, feeStatements, invoices, orders, packagingDays, users } from "@/db/schema";
+import { addDays, todayInLondon } from "@/lib/dates";
+import { type DatedRates, type FeeRates, type Fees, FEE_TERMS_DAYS, addFees, addMonths, feesOn, previousMonth, ratesFor, statementDates, statementStatus } from "@/lib/fees";
 import { type Actor, canAccessAdminPanel, canManageFeeSettings, canViewFinancials } from "../permissions";
 import { ForbiddenError, ValidationError } from "./errors";
 import { resolveFarmScope } from "./scope";
@@ -11,7 +11,12 @@ export type MonthFees = Fees & { month: string; invoices: number; rates: FeeRate
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
-async function scopeForFees(db: Db, actor: Actor, farmId: string | undefined) {
+/**
+ * The farm (scoped and audited) with its rates by month. Also makes any fee statements now due:
+ * the app has no background jobs, so a month's statement is made the first time anyone looks at
+ * fees after the month ends.
+ */
+async function scopeForFees(db: Db, actor: Actor, farmId: string | undefined, today: string = todayInLondon()) {
   const scoped = await resolveFarmScope(db, actor, farmId, { entity: "fee_statement" });
   if (!canViewFinancials(actor, scoped)) throw new ForbiddenError("Only the farm owner can see fees.");
   const [farm] = await db.select().from(farms).where(eq(farms.id, scoped));
@@ -20,7 +25,53 @@ async function scopeForFees(db: Db, actor: Actor, farmId: string | undefined) {
     .from(feeRates)
     .where(eq(feeRates.farmId, farm.id));
   const starting: FeeRates = { feeModel: farm.feeModel, msfRateBps: farm.msfRateBps, marketingLevyBps: farm.marketingLevyBps };
-  return { ...farm, starting, changes, ratesIn: (month: string) => ratesFor(month, starting, changes) };
+  const ratesIn = (month: string) => ratesFor(month, starting, changes);
+  await makeDueStatements(db, farm.id, ratesIn, today);
+  return { ...farm, starting, changes, ratesIn };
+}
+
+/**
+ * One statement per finished month with invoiced revenue, at that month's rates. Set fee months
+ * owe nothing here. Safe to run any number of times: a month with a current statement is skipped.
+ */
+async function makeDueStatements(db: Db, farmId: string, ratesIn: (month: string) => FeeRates, today: string) {
+  const thisMonth = today.slice(0, 7);
+  const rows = await db
+    .select({
+      month: sql<string>`to_char(${invoices.invoiceDate}, 'YYYY-MM')`,
+      revenue: sql<number>`sum(${invoices.totalPence})::int`,
+      count: sql<number>`count(*)::int`,
+    })
+    .from(invoices)
+    .where(
+      and(
+        eq(invoices.farmId, farmId),
+        sql`${invoices.invoiceDate} < ${`${thisMonth}-01`}::date`,
+        sql`not exists (select 1 from fee_statements s where s.farm_id = ${farmId} and s.is_current and s.month = date_trunc('month', ${invoices.invoiceDate})::date)`,
+      ),
+    )
+    .groupBy(sql`1`);
+  for (const r of rows) {
+    const rates = ratesIn(r.month);
+    const revenue = Number(r.revenue);
+    if (rates.feeModel !== "msf" || revenue <= 0) continue;
+    const fees = feesOn(revenue, rates);
+    await db
+      .insert(feeStatements)
+      .values({
+        farmId,
+        month: `${r.month}-01`,
+        revenuePence: revenue,
+        invoiceCount: Number(r.count),
+        msfRateBps: rates.msfRateBps,
+        msfPence: fees.msfPence,
+        marketingLevyBps: rates.marketingLevyBps,
+        levyPence: fees.levyPence,
+        totalPence: fees.totalPence,
+        ...statementDates(r.month, today),
+      })
+      .onConflictDoNothing();
+  }
 }
 
 /** Invoiced revenue per month for a farm between two dates (inclusive). */
@@ -44,8 +95,8 @@ async function revenueByMonth(db: Db, farmId: string, from: string, to: string) 
  * not revenue until invoiced. Farm owner and ZMMC only.
  */
 export async function farmFeeStatement(db: Db, actor: Actor, opts: { farmId?: string; year?: number; month?: string; today?: string } = {}) {
-  const farm = await scopeForFees(db, actor, opts.farmId);
   const today = opts.today ?? todayInLondon();
+  const farm = await scopeForFees(db, actor, opts.farmId, today);
   const thisYear = Number(today.slice(0, 4));
   const year = opts.year ?? thisYear;
   if (!Number.isInteger(year) || year < 2020 || year > thisYear + 1) throw new ValidationError("Choose a year.");
@@ -109,6 +160,9 @@ export type FarmFeesRow = {
   lastMonth: Fees;
   yearToDate: Fees;
   notInvoiced: number;
+  /** Unpaid statements: everything owed, and the part past its due date. */
+  outstandingPence: number;
+  overduePence: number;
 };
 
 /** Fees across the network: this month, last month and the year to date, per farm. ZMMC only. */
@@ -123,7 +177,7 @@ export async function networkFees(db: Db, actor: Actor, opts: { today?: string }
 
   const rows: FarmFeesRow[] = [];
   for (const farm of farmRows) {
-    const scoped = await scopeForFees(db, actor, farm.id); // audited per farm
+    const scoped = await scopeForFees(db, actor, farm.id, today); // audited per farm
     const byMonth = await revenueByMonth(db, farm.id, from, today);
     const fees = (m: string) => feesOn(byMonth.get(m)?.revenue ?? 0, scoped.ratesIn(m));
     rows.push({
@@ -135,6 +189,8 @@ export async function networkFees(db: Db, actor: Actor, opts: { today?: string }
       // Year to date fees: each month rounded, as on the farm's statement.
       yearToDate: addFees([...byMonth.keys()].filter((m) => m.startsWith(year)).map(fees)),
       notInvoiced: 0,
+      outstandingPence: 0,
+      overduePence: 0,
     });
   }
   if (rows.length) {
@@ -147,13 +203,35 @@ export async function networkFees(db: Db, actor: Actor, opts: { today?: string }
       const row = rows.find((r) => r.farmId === p.farmId);
       if (row) row.notInvoiced = Number(p.n);
     }
+    const unpaid = await db
+      .select({
+        farmId: feeStatements.farmId,
+        outstanding: sql<number>`sum(${feeStatements.totalPence})::int`,
+        overdue: sql<number>`coalesce(sum(${feeStatements.totalPence}) filter (where ${feeStatements.dueDate} < ${today}::date), 0)::int`,
+      })
+      .from(feeStatements)
+      .where(and(inArray(feeStatements.farmId, rows.map((r) => r.farmId)), eq(feeStatements.isCurrent, true), sql`${feeStatements.paidOn} is null`))
+      .groupBy(feeStatements.farmId);
+    for (const u of unpaid) {
+      const row = rows.find((r) => r.farmId === u.farmId);
+      if (row) {
+        row.outstandingPence = Number(u.outstanding);
+        row.overduePence = Number(u.overdue);
+      }
+    }
   }
   return {
     month,
     lastMonth: last,
     year: Number(year),
     rows,
-    totals: { thisMonth: addFees(rows.map((r) => r.thisMonth)), lastMonth: addFees(rows.map((r) => r.lastMonth)), yearToDate: addFees(rows.map((r) => r.yearToDate)) },
+    totals: {
+      thisMonth: addFees(rows.map((r) => r.thisMonth)),
+      lastMonth: addFees(rows.map((r) => r.lastMonth)),
+      yearToDate: addFees(rows.map((r) => r.yearToDate)),
+      outstandingPence: rows.reduce((n, r) => n + r.outstandingPence, 0),
+      overduePence: rows.reduce((n, r) => n + r.overduePence, 0),
+    },
   };
 }
 
@@ -208,4 +286,217 @@ export async function setFeeRates(
     .onConflictDoUpdate({ target: [feeRates.farmId, feeRates.effectiveFrom], set: values })
     .returning();
   return row;
+}
+
+// ---------------------------------------------------------------------------
+// Monthly fee statements: what each farm owes ZMMC for a finished month.
+// ---------------------------------------------------------------------------
+
+/** The last day of a month ("2026-02" gives "2026-02-28"). */
+function monthEnd(month: string) {
+  const d = new Date(`${addMonths(month, 1)}-01T00:00:00Z`);
+  d.setUTCDate(0);
+  return d.toISOString().slice(0, 10);
+}
+
+const statementCols = {
+  id: feeStatements.id,
+  number: feeStatements.number,
+  farmId: feeStatements.farmId,
+  month: sql<string>`to_char(${feeStatements.month}, 'YYYY-MM')`,
+  revenuePence: feeStatements.revenuePence,
+  invoiceCount: feeStatements.invoiceCount,
+  msfRateBps: feeStatements.msfRateBps,
+  msfPence: feeStatements.msfPence,
+  marketingLevyBps: feeStatements.marketingLevyBps,
+  levyPence: feeStatements.levyPence,
+  totalPence: feeStatements.totalPence,
+  statementDate: feeStatements.statementDate,
+  dueDate: feeStatements.dueDate,
+  paidOn: feeStatements.paidOn,
+  createdAt: feeStatements.createdAt,
+};
+
+type StatementRow = Awaited<ReturnType<typeof statementRows>>[number];
+
+function statementRows(db: Db, where: ReturnType<typeof and>) {
+  return db.select(statementCols).from(feeStatements).where(where).orderBy(sql`${feeStatements.month} desc`);
+}
+
+/** Revenue invoiced now for each month a statement covers, to spot invoices dated after it was made. */
+async function liveRevenue(db: Db, farmId: string, months: string[]) {
+  if (!months.length) return new Map<string, number>();
+  const sorted = [...months].sort();
+  const byMonth = await revenueByMonth(db, farmId, `${sorted[0]}-01`, monthEnd(sorted[sorted.length - 1]));
+  return new Map(months.map((m) => [m, byMonth.get(m)?.revenue ?? 0]));
+}
+
+function withStatus(rows: StatementRow[], today: string, live: Map<string, number>) {
+  return rows.map((s) => ({
+    ...s,
+    status: statementStatus(s, today),
+    /** Revenue invoiced for the month now, when it differs from the statement's. */
+    revenueNow: (live.get(s.month) ?? s.revenuePence) === s.revenuePence ? null : (live.get(s.month) ?? 0),
+  }));
+}
+
+export type FeeStatementSummary = ReturnType<typeof withStatus>[number];
+
+/** Money owed on unpaid statements, and the part of it past its due date. */
+export function owed(statements: { totalPence: number; status: string; dueDate: string }[]) {
+  const unpaid = statements.filter((s) => s.status !== "paid");
+  return {
+    outstandingPence: unpaid.reduce((n, s) => n + s.totalPence, 0),
+    overduePence: unpaid.filter((s) => s.status === "overdue").reduce((n, s) => n + s.totalPence, 0),
+    nextDue: unpaid.map((s) => s.dueDate).sort()[0] ?? null,
+  };
+}
+
+/** A farm's current fee statements, newest month first. Owner and ZMMC only. */
+export async function listFeeStatements(db: Db, actor: Actor, opts: { farmId?: string; today?: string } = {}) {
+  const today = opts.today ?? todayInLondon();
+  const farm = await scopeForFees(db, actor, opts.farmId, today);
+  const rows = await statementRows(db, and(eq(feeStatements.farmId, farm.id), eq(feeStatements.isCurrent, true)));
+  const statements = withStatus(rows, today, await liveRevenue(db, farm.id, rows.map((r) => r.month)));
+  return { farm: { id: farm.id, name: farm.name }, statements, ...owed(statements) };
+}
+
+/** Every current statement across the network (archived farms included if they still owe). ZMMC only. */
+export async function allFeeStatements(db: Db, actor: Actor, opts: { today?: string; show?: "unpaid" | "all" } = {}) {
+  if (!canAccessAdminPanel(actor)) throw new ForbiddenError();
+  const today = opts.today ?? todayInLondon();
+  const farmRows = await db.select({ id: farms.id, name: farms.name, status: farms.status }).from(farms).orderBy(asc(farms.name));
+  const out: (FeeStatementSummary & { farmName: string })[] = [];
+  for (const farm of farmRows) {
+    // Make due statements for active farms; archived farms only show what they already have.
+    if (farm.status !== "archived") await scopeForFees(db, actor, farm.id, today);
+    else await resolveFarmScope(db, actor, farm.id, { entity: "fee_statement" });
+    const rows = await statementRows(db, and(eq(feeStatements.farmId, farm.id), eq(feeStatements.isCurrent, true)));
+    const list = withStatus(rows, today, await liveRevenue(db, farm.id, rows.map((r) => r.month)));
+    out.push(...list.map((s) => ({ ...s, farmName: farm.name })));
+  }
+  out.sort((a, b) => (a.month === b.month ? a.farmName.localeCompare(b.farmName) : b.month.localeCompare(a.month)));
+  const statements = opts.show === "all" ? out : out.filter((s) => s.status !== "paid");
+  return { statements, ...owed(out) };
+}
+
+/**
+ * One statement with what the printed copy needs: the farm's name and address and the invoices
+ * it covers. Replaced statements can still be opened, marked as replaced.
+ */
+export async function getFeeStatement(db: Db, actor: Actor, statementId: string, opts: { today?: string } = {}) {
+  const today = opts.today ?? todayInLondon();
+  const [head] = await db.select({ farmId: feeStatements.farmId }).from(feeStatements).where(eq(feeStatements.id, statementId));
+  if (!head) throw new ValidationError("Statement not found.");
+  const farm = await scopeForFees(db, actor, head.farmId, today);
+  const [row] = await db
+    .select({ ...statementCols, isCurrent: feeStatements.isCurrent, replacedAt: feeStatements.replacedAt, replaceReason: feeStatements.replaceReason })
+    .from(feeStatements)
+    .where(eq(feeStatements.id, statementId));
+  const live = await liveRevenue(db, farm.id, [row.month]);
+  const [statement] = withStatus([row], today, live);
+  const monthInvoices = await db
+    .select({ id: invoices.id, number: invoices.number, invoiceDate: invoices.invoiceDate, totalPence: invoices.totalPence, customerName: customers.name })
+    .from(invoices)
+    .innerJoin(orders, eq(orders.id, invoices.orderId))
+    .innerJoin(customers, eq(customers.id, orders.customerId))
+    .where(
+      and(
+        eq(invoices.farmId, farm.id),
+        gte(invoices.invoiceDate, `${row.month}-01`),
+        sql`${invoices.invoiceDate} < (${`${row.month}-01`}::date + interval '1 month')`,
+      ),
+    )
+    .orderBy(asc(invoices.invoiceDate), asc(invoices.number));
+  let replacement: { id: string; number: number } | null = null;
+  if (!row.isCurrent) {
+    const [r] = await db
+      .select({ id: feeStatements.id, number: feeStatements.number })
+      .from(feeStatements)
+      .where(and(eq(feeStatements.farmId, farm.id), eq(feeStatements.isCurrent, true), sql`${feeStatements.month} = ${`${row.month}-01`}::date`));
+    replacement = r ?? null;
+  }
+  return {
+    statement: { ...statement, isCurrent: row.isCurrent, replacedAt: row.replacedAt, replaceReason: row.replaceReason },
+    replacement,
+    farm: {
+      id: farm.id,
+      name: farm.name,
+      contactName: farm.contactName,
+      contactEmail: farm.contactEmail,
+      address: [farm.addressLine1, farm.addressLine2, farm.town, farm.postcode].filter((l): l is string => Boolean(l?.trim())),
+    },
+    invoices: monthInvoices,
+  };
+}
+
+async function statementForZmmc(db: Db, actor: Actor, statementId: string) {
+  const [row] = await db.select().from(feeStatements).where(eq(feeStatements.id, statementId));
+  if (!row) throw new ValidationError("Statement not found.");
+  await resolveFarmScope(db, actor, row.farmId, { entity: "fee_statement", action: "farm_data.update" });
+  return row;
+}
+
+/** Record that a statement was paid, or clear a payment recorded by mistake (paidOn null). ZMMC staff. */
+export async function recordFeePayment(db: Db, actor: Actor, input: { statementId: string; paidOn: string | null; today?: string }) {
+  if (!canAccessAdminPanel(actor)) throw new ForbiddenError("Only ZMMC can record fee payments.");
+  const row = await statementForZmmc(db, actor, input.statementId);
+  if (!row.isCurrent) throw new ValidationError("This statement was replaced. Record the payment on the new one.");
+  const today = input.today ?? todayInLondon();
+  if (input.paidOn !== null) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.paidOn) || Number.isNaN(Date.parse(input.paidOn))) throw new ValidationError("Enter the date it was paid.");
+    if (input.paidOn > today) throw new ValidationError("The payment date cannot be in the future.");
+    if (input.paidOn < row.statementDate) throw new ValidationError("The payment date cannot be before the statement date.");
+  }
+  const [updated] = await db
+    .update(feeStatements)
+    .set({ paidOn: input.paidOn, paidRecordedBy: input.paidOn ? actor.userId : null })
+    .where(eq(feeStatements.id, row.id))
+    .returning();
+  return updated;
+}
+
+/**
+ * Reissue an unpaid statement at the month's figures now, for when invoices for the month changed
+ * after it was made. The old statement is kept, marked as replaced. zmmc_admin only.
+ */
+export async function replaceFeeStatement(db: Db, actor: Actor, input: { statementId: string; reason: string; today?: string }) {
+  if (!canManageFeeSettings(actor)) throw new ForbiddenError("Only a ZMMC admin can reissue a statement.");
+  const row = await statementForZmmc(db, actor, input.statementId);
+  if (!row.isCurrent) throw new ValidationError("This statement was already replaced.");
+  if (row.paidOn) throw new ValidationError("This statement is paid. Clear the payment first if it was recorded by mistake.");
+  const reason = input.reason.trim();
+  if (reason.length < 3) throw new ValidationError("Say why the statement is being reissued.");
+  if (reason.length > 500) throw new ValidationError("Keep the reason to 500 characters.");
+  const today = input.today ?? todayInLondon();
+  const month = String(row.month).slice(0, 7);
+  const farm = await scopeForFees(db, actor, row.farmId, today);
+  const live = (await revenueByMonth(db, row.farmId, `${month}-01`, monthEnd(month))).get(month) ?? { revenue: 0, count: 0 };
+  const rates: FeeRates = { feeModel: "msf", msfRateBps: row.msfRateBps, marketingLevyBps: row.marketingLevyBps };
+  // Keep the month's rates as they are now (an admin may have corrected them since).
+  const nowRates = farm.ratesIn(month);
+  const useRates = nowRates.feeModel === "msf" ? nowRates : rates;
+  const fees = feesOn(live.revenue, useRates);
+  await db
+    .update(feeStatements)
+    .set({ isCurrent: false, replacedAt: new Date(), replacedBy: actor.userId, replaceReason: reason })
+    .where(eq(feeStatements.id, row.id));
+  const [created] = await db
+    .insert(feeStatements)
+    .values({
+      farmId: row.farmId,
+      month: `${month}-01`,
+      revenuePence: live.revenue,
+      invoiceCount: live.count,
+      msfRateBps: useRates.msfRateBps,
+      msfPence: fees.msfPence,
+      marketingLevyBps: useRates.marketingLevyBps,
+      levyPence: fees.levyPence,
+      totalPence: fees.totalPence,
+      statementDate: today,
+      dueDate: addDays(today, FEE_TERMS_DAYS),
+      createdBy: actor.userId,
+    })
+    .returning();
+  return created;
 }

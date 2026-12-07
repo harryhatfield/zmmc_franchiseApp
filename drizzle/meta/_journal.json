@@ -64,6 +64,13 @@
       "when": 1796647150024,
       "tag": "0008_fee_rates",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796672309609,
+      "tag": "0009_fee_statements",
+      "breakpoints": true
     }
   ]
 }

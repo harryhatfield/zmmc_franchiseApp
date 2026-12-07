@@ -95,3 +95,27 @@ export function parsePercent(input: string): number | { error: string } {
 export function describeRates(r: FeeRates): string {
   return r.feeModel === "msf" ? `MSF ${formatBps(r.msfRateBps)} · levy ${formatBps(r.marketingLevyBps)}` : "Set fee, by agreement";
 }
+
+/** Days to pay a fee statement. */
+export const FEE_TERMS_DAYS = 30;
+
+/**
+ * A month's statement is dated the 1st of the next month. One made later than the 7th of that
+ * month (for example after an invoice was added to a past month) is dated the day it was made.
+ * Due 30 days after the statement date.
+ */
+export function statementDates(month: string, madeOn: string): { statementDate: string; dueDate: string } {
+  const first = `${addMonths(month, 1)}-01`;
+  const statementDate = madeOn > `${addMonths(month, 1)}-07` ? madeOn : first;
+  const due = new Date(`${statementDate}T00:00:00Z`);
+  due.setUTCDate(due.getUTCDate() + FEE_TERMS_DAYS);
+  return { statementDate, dueDate: due.toISOString().slice(0, 10) };
+}
+
+export const statementNumber = (n: number) => `FS${String(n).padStart(5, "0")}`;
+
+export type StatementStatus = "paid" | "due" | "overdue";
+export function statementStatus(s: { paidOn: string | null; dueDate: string }, today: string): StatementStatus {
+  if (s.paidOn) return "paid";
+  return s.dueDate < today ? "overdue" : "due";
+}

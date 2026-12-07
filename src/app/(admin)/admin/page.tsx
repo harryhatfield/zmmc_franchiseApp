@@ -72,7 +72,7 @@ export default async function AdminDashboardPage() {
           <h2 id="fees" className="font-serif text-2xl font-semibold text-teal">
             Franchise fees
           </h2>
-          <p className="text-sm text-muted">Management Service Fee and Marketing Levy on each farm&apos;s invoiced revenue (set fee farms pay by agreement, so add nothing here). Open a farm for its statement by month.</p>
+          <p className="text-sm text-muted">Management Service Fee and Marketing Levy on each farm&apos;s invoiced revenue (set fee farms pay by agreement, so add nothing here). Open a farm for its fees by month. <Link href="/admin/fees" className={linkClass}>Monthly statements</Link></p>
         </div>
         <div className={`${cardClass} overflow-x-auto`}>
           <table className="w-full text-sm">
@@ -91,6 +91,9 @@ export default async function AdminDashboardPage() {
                 <th scope="col" className="py-1 pl-3 text-right font-medium">
                   {fees.year} to date
                 </th>
+                <th scope="col" className="py-1 pl-3 text-right font-medium">
+                  Owed on statements
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -108,6 +111,7 @@ export default async function AdminDashboardPage() {
                   <FeeCell f={r.thisMonth} setFee={r.current.feeModel === "set_fee"} />
                   <FeeCell f={r.lastMonth} />
                   <FeeCell f={r.yearToDate} strong />
+                  <OwedCell outstanding={r.outstandingPence} overdue={r.overduePence} />
                 </tr>
               ))}
               <tr className="border-t-2 border-teal/30 align-top font-semibold">
@@ -115,6 +119,7 @@ export default async function AdminDashboardPage() {
                 <FeeCell f={fees.totals.thisMonth} />
                 <FeeCell f={fees.totals.lastMonth} />
                 <FeeCell f={fees.totals.yearToDate} strong />
+                <OwedCell outstanding={fees.totals.outstandingPence} overdue={fees.totals.overduePence} />
               </tr>
             </tbody>
           </table>
@@ -248,5 +253,14 @@ export default async function AdminDashboardPage() {
         </div>
       </section>
     </div>
+  );
+}
+
+function OwedCell({ outstanding, overdue }: { outstanding: number; overdue: number }) {
+  return (
+    <td className="py-2 pl-3 text-right tabular-nums">
+      {outstanding ? formatPence(outstanding) : <span className="text-muted">None</span>}
+      {overdue ? <span className="block text-xs font-semibold text-red-900">{formatPence(overdue)} overdue</span> : null}
+    </td>
   );
 }
