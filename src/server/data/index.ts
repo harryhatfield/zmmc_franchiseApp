@@ -14,3 +14,4 @@ export * from "./standing-orders";
 export * from "./network";
 export * from "./fees";
 export * from "./pipeline";
+export * from "./pnl";

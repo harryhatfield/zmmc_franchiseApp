@@ -5,7 +5,6 @@ import { linkClass } from "@/components/ui";
 import { getDb } from "@/db/client";
 import { FEE_TERMS_DAYS } from "@/lib/fees";
 import { allFeeStatements, getZmmcDetails, missingZmmcDetails } from "@/server/data";
-import { ZmmcDetailsForm } from "./ZmmcDetailsForm";
 import { canManageFeeSettings } from "@/server/permissions";
 import { requireZmmcUser } from "@/server/session";
 import { FeeNotice, StatementActions } from "./StatementActions";
@@ -32,7 +31,7 @@ export default async function AdminFeesPage({ searchParams }: { searchParams: Pr
       </div>
       {missing.length ? (
         <p role="alert" className="rounded-md border border-red-900/30 bg-red-50 p-3 text-red-900">
-          Statements are missing ZMMC&apos;s {missing.join(", ")}. Add them under ZMMC details below: every statement and email shows them.
+          Statements are missing ZMMC&apos;s {missing.join(", ")}. Add them in <Link href="/admin/settings#zmmc-details" className="underline">Settings</Link>: every statement and email shows them.
         </p>
       ) : null}
       <FeeNotice done={q.done} />
@@ -46,7 +45,6 @@ export default async function AdminFeesPage({ searchParams }: { searchParams: Pr
       ) : (
         <p className="text-muted">{show === "unpaid" ? "Nothing unpaid." : "No statements yet."}</p>
       )}
-      <ZmmcDetailsForm details={zmmc} canEdit={canManageFeeSettings(user)} />
     </div>
   );
 }

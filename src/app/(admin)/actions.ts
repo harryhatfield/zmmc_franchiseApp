@@ -10,8 +10,9 @@ import Invite from "@/emails/Invite";
 import { sendEmail } from "@/lib/email/send";
 import { env } from "@/lib/env";
 import { type ActionState, actionError, formObject, zodError } from "@/server/actions";
-import { addFarmUser, createFarm, getFarm, recordFeePayment, replaceFeeStatement, saveZmmcDetails, setFarmStatus, setFeeRates, updateFarmProfile } from "@/server/data";
+import { addFarmUser, createFarm, getFarm, recordFeePayment, replaceFeeStatement, saveZmmcDetails, setCostStandards, setFarmStatus, setMortalityAlertBps, setFeeRates, updateFarmProfile } from "@/server/data";
 import { parsePercent } from "@/lib/fees";
+import { COST_CATEGORIES, COST_LABELS, parsePerBird } from "@/lib/pnl";
 import { auditLog } from "@/db/schema";
 import { FARM_VIEW_COOKIE, requireUser, requireZmmcUser } from "@/server/session";
 
@@ -224,6 +225,40 @@ export async function saveZmmcDetailsAction(_prev: ActionState, formData: FormDa
   }
   revalidatePath("/admin", "layout");
   return { ok: "ZMMC details saved." };
+}
+
+/** The network mortality alert threshold (zmmc_admin; checked again in the data layer). */
+export async function saveMortalityAlertAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireZmmcUser();
+  const raw = z.string().max(10).safeParse(formObject(formData).alert ?? "");
+  const bps = parsePercent(raw.success ? raw.data : "");
+  if (typeof bps === "object") return { error: bps.error };
+  try {
+    await setMortalityAlertBps(getDb(), user, bps);
+  } catch (error) {
+    return actionError(error);
+  }
+  revalidatePath("/", "layout");
+  return { ok: "Mortality alert saved." };
+}
+
+/** Standard costs per bird for the P&L budget (zmmc_admin; checked again in the data layer). */
+export async function saveCostStandardsAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireZmmcUser();
+  const form = formObject(formData);
+  const values: Record<string, number> = {};
+  for (const c of COST_CATEGORIES) {
+    const v = parsePerBird(z.string().max(12).catch("x").parse(form[c] ?? ""));
+    if (typeof v === "object") return { error: `${COST_LABELS[c]}: ${v.error}` };
+    values[c] = v;
+  }
+  try {
+    await setCostStandards(getDb(), user, values);
+  } catch (error) {
+    return actionError(error);
+  }
+  revalidatePath("/", "layout");
+  return { ok: "Standard costs saved." };
 }
 
 /** "View as farmer portal": open a farm's portal as ZMMC. */

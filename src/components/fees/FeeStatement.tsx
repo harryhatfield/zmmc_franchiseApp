@@ -217,7 +217,7 @@ function MonthDetail({ s, linkInvoices }: { s: Statement; linkInvoices: boolean 
   );
 }
 
-function Figure({ label, value, note, strong = false }: { label: string; value: string; note?: string; strong?: boolean }) {
+export function Figure({ label, value, note, strong = false }: { label: string; value: string; note?: string; strong?: boolean }) {
   return (
     <div className={`${cardClass} ${strong ? "border-gold/60 bg-cream-50" : ""}`}>
       <p className="text-sm text-muted">{label}</p>

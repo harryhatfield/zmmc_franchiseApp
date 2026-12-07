@@ -37,6 +37,20 @@ function vatFields(fees: Fees) {
 }
 
 /**
+ * A farm's fee rates by month, for callers that have already scoped and checked the farm
+ * (the P&L). Does not make statements.
+ */
+export async function farmRatesIn(db: Db, farmId: string): Promise<(month: string) => FeeRates> {
+  const [farm] = await db.select().from(farms).where(eq(farms.id, farmId));
+  const changes: DatedRates[] = await db
+    .select({ effectiveFrom: feeRates.effectiveFrom, feeModel: feeRates.feeModel, msfRateBps: feeRates.msfRateBps, marketingLevyBps: feeRates.marketingLevyBps })
+    .from(feeRates)
+    .where(eq(feeRates.farmId, farmId));
+  const starting: FeeRates = { feeModel: farm.feeModel, msfRateBps: farm.msfRateBps, marketingLevyBps: farm.marketingLevyBps };
+  return (month: string) => ratesFor(month, starting, changes);
+}
+
+/**
  * One statement per finished month with invoiced revenue, at that month's rates. Set fee months
  * owe nothing here. Safe to run any number of times: a month with a current statement is skipped.
  */

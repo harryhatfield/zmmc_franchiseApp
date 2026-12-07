@@ -34,3 +34,7 @@ export const orderFrequencyEnum = pgEnum("order_frequency", ["once", "weekly", "
 
 /** Sales pipeline: where a prospective customer is. Won means they became a customer. */
 export const pipelineStageEnum = pgEnum("pipeline_stage", ["new", "contacted", "interested", "won", "lost"]);
+
+/** Farm P&L cost categories (Harry, 07/12/2026). Amounts are entered excluding VAT. */
+export const costCategoryEnum = pgEnum("cost_category", ["chicks", "feed", "bedding", "vet", "packaging", "processing", "labour", "delivery"]);
+export type CostCategory = (typeof costCategoryEnum.enumValues)[number];
