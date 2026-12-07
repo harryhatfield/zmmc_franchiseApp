@@ -72,6 +72,9 @@ export default async function AdminFarmPage({
         <Link href={`/admin/fees/${farm.id}`} className={linkClass}>
           Franchise fees
         </Link>
+        <Link href={`/admin/pnl/${farm.id}`} className={linkClass}>
+          P&amp;L
+        </Link>
       </div>
 
       <section aria-labelledby="details" className={cardClass}>

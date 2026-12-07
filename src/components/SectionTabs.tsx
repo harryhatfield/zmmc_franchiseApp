@@ -13,6 +13,7 @@ const SECTIONS = {
     { href: "/sales/prices", label: "Prices and invoicing", money: true },
     { href: "/sales/pipeline", label: "Pipeline", money: true },
     { href: "/fees", label: "Fees", money: true },
+    { href: "/pnl", label: "P&L", money: true },
   ],
 } satisfies Record<string, Tab[]>;
 

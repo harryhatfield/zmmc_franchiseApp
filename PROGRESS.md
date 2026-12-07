@@ -23,7 +23,8 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
 
 ## Decisions needed from Harry
 
-- ZMMC's details for statements: enter them in admin > Fees > ZMMC details (company name, address, company number, VAT number, bank details) on staging and, later, production.
+- Standard costs per bird for the P&L budget: enter them in admin > Settings (none are set yet, so budgets show £0).
+- ZMMC's details for statements: enter them in admin > Settings > ZMMC details (company name, address, company number, VAT number, bank details) on staging and, later, production.
 - Maciej still to confirm the unfit reasons list (see Slaughter day).
 
 ## Decided
@@ -145,6 +146,13 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
   - Status: Due, Overdue (past the due date, in red) or Paid. ZMMC (admin and ops) record the payment date, or clear one recorded by mistake.
   - Farm: Sales > Fees lists the statements with what is owed and overdue; each opens a printable statement (`/fee-statement/<id>`, print or save as PDF) with the farm's address, the two lines, the terms and the month's invoices. The dashboard fees card shows what is owed. Owner and ZMMC only.
   - Admin: **Fees** in the admin menu (`/admin/fees`): unpaid statements across the network (or all), with mark paid and reissue. The network dashboard has an "Owed on statements" column; each farm's fees page lists its statements.
+- [x] **Farm P&L** (Harry, 07/12/2026; Vitest: 233 tests in total; browser walkthrough: 17 of 17 checks). Migration `0011_farm_pnl`.
+  - Sales > **P&L** (`/pnl`), owner and ZMMC only, by season (the active one by default; earlier seasons can be chosen) and by month.
+  - Revenue: the season's invoices. Costs: entered by the farm, excluding VAT, under chicks, feed, bedding, vet and medicine, packaging, processing, labour and delivery, with date, supplier and a note. Costs can be changed or removed (kept on record, marked removed) until the season is closed. ZMMC fees: MSF and levy before VAT (VAT is reclaimed).
+  - Budget: ZMMC's standard cost per bird for each category, times chicks placed (chicks, feed, bedding, vet; from brood arrivals) or birds slaughtered (packaging, processing, labour, delivery; current slaughter records). Shown as actual against budget, by category and month, with profit at actual and at budget costs.
+  - Per bird: revenue, cost and profit over birds slaughtered.
+  - Admin: each farm's P&L at `/admin/pnl/<farm>`, linked from the farm page (read only; costs are entered in the farm's portal).
+- [x] **Admin settings** (`/admin/settings`, in the admin menu): the mortality alert threshold, the standard costs per bird, and ZMMC's details for statements (moved from Fees). `zmmc_admin` edits; ops see them.
 - [x] **Navigation** (Harry, 07/12/2026): the farm menu is Dashboard, Seasons, **Processing** (tabs: Slaughter, Packing), **Sales** (tabs: Customer orders, Customers, Prices and invoicing, Pipeline, Fees), Support, Settings. Staff see Sales with customer orders only. Addresses are unchanged.
 - [x] **Sales pipeline** (`/sales/pipeline`, from Packing, Customers and the dashboard; owner and ZMMC only).
   - A prospective customer: name or business, contact name, phone, email, address, where they came from, stage (new lead, contacted, interested, won, lost) and a next step with a date.
