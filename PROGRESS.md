@@ -27,6 +27,10 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
 - ZMMC's details for statements: enter them in admin > Settings > ZMMC details (company name, address, company number, VAT number, bank details) on staging and, later, production.
 - Maciej still to confirm the unfit reasons list (see Slaughter day).
 - Library files: upload the operations manual, HACCP documents and rearing policy in admin > Library (placeholders until then).
+- Discovery Days (see the Discovery Days entry below):
+  - Read the new email copy not in the handoff (`discovery-day-emails.pdf` from the PR conversation shows every email): the 14, 7 and 1 day reminders, "you've left the waiting list" and "the waiting list has closed".
+  - Still from the handoff: parking and arrival notes for Hampton Estate (enter them in admin > Discovery Days > Dates), the privacy notice link, a final read of the page copy, and confirming Harry as the NDA discloser.
+  - Setup for production in `docs/discovery-days.md`: the `book` domain, DNS, Turnstile keys and the timer.
 
 ## Decided
 
@@ -165,3 +169,11 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
   - ZMMC (admin and ops): admin > Library (`/admin/library`). Add a document (title, category, description, optional file), edit it, upload or replace its file, remove it (hidden from farms, kept, can be put back). Every change is in `audit_log`.
   - Files: PDF, Word, Excel, PowerPoint, JPEG or PNG, up to 20 MB, stored in the private `uploads` bucket under `library/<document id>/`. Served only through `/api/library/<id>/file` to signed-in users. A replaced file stays in storage, its key kept in the audit log.
   - Placeholders: migration `0012_library_files` adds the file columns and one placeholder per category (Operations manual, HACCP, Rearing policy), created under the first ZMMC admin. Upload the real files in admin > Library.
+- [x] **Discovery Days** (from the handoff in `handoff/discovery-days/`; Vitest: 290 tests in total; browser walkthroughs: public 17 of 17, admin 21 of 21). Migration `0013_discovery_days` (tables and the five 2027 Saturdays).
+  - Public booking page on its own host, `book.thezeromilesmeatcompany.co.uk` (staging: `/book`), as in the prototype: dates with places left, a three step form, the checklist, consent. One place per farmer (email) at a time. Full dates take a waiting list place for up to two dates.
+  - Rules (Harry): bookings for each Saturday close at the end of the Wednesday before (16/12/2026); anyone still waiting for that date then comes off its list and is emailed, staying on the list for any later date they chose (16/12/2026). A freed place is offered to the first farmer on that date's waiting list for 48 hours, or 12 hours within 7 days of the date; unanswered offers pass to the next farmer. Reminders 14, 7 and 1 days before.
+  - Private manage link for farmers: change date, cancel, accept or decline an offer, leave the waiting list.
+  - Emails from `discoverydays@thezeromilesmeatcompany.co.uk`, replies to `info@`: confirmation with a calendar invite, waiting list, offer, prospectus (links to the same download as the website's Resend template), move, cancel, reminders.
+  - Timer: `/api/cron/discovery` with `CRON_SECRET`, every 15 minutes from cron-job.org. The booking, manage and admin pages also run it, so nothing is missed while the timer is down.
+  - Spam: signed form token with a minimum fill time, a hidden field, and Cloudflare Turnstile once keys are set.
+  - Admin > **Discovery Days** (`zmmc_admin` and `zmmc_ops`, Harry 16/12/2026): places per date, bookings with search and filters, CSV download (spec section 11 columns), each booking's details and history, cancel for the farmer. NDA queue with the e-signing CSV (four columns) and "mark as sent". Email the waiting list with a preview. Dates: places, open or closed, venue, what3words, arrival notes, times; add a date. Raising places or reopening offers free places straight away.

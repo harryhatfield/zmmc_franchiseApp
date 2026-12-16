@@ -39,6 +39,17 @@ const schema = z
     SEED_ADMIN_EMAILS: optional,
     SEED_OPS_EMAILS: optional,
 
+    // Discovery Days booking site (book.thezeromilesmeatcompany.co.uk).
+    // BOOK_PUBLIC_URL: the booking page's address, used in emails. Defaults to NEXT_PUBLIC_APP_URL + "/book".
+    BOOK_PUBLIC_URL: optional.pipe(z.url().optional()),
+    // BOOK_HOST: the host name that serves only the booking site, such as book.thezeromilesmeatcompany.co.uk.
+    BOOK_HOST: optional,
+    // Cloudflare Turnstile on the booking form. Both set: required. Unset: honeypot and timer only.
+    TURNSTILE_SITE_KEY: optional,
+    TURNSTILE_SECRET_KEY: optional,
+    // Secret for the scheduled job route (/api/cron/discovery), sent as "Authorization: Bearer <secret>".
+    CRON_SECRET: optional.pipe(z.string().min(24, "CRON_SECRET must be at least 24 characters.").optional()),
+
     XERO_CLIENT_ID: optional,
     XERO_CLIENT_SECRET: optional,
     XERO_REDIRECT_URI: optional,
