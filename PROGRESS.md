@@ -30,11 +30,10 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
 - Discovery Days (see the Discovery Days entry below):
   - Read the new email copy not in the handoff (`discovery-day-emails.pdf` from the PR conversation shows every email): the 14, 7 and 1 day reminders, "you've left the waiting list" and "the waiting list has closed".
   - Still from the handoff: parking and arrival notes for Hampton Estate (enter them in admin > Discovery Days > Dates) and a final read of the page copy.
-  - Setup for production in `docs/discovery-days.md`: the `book` domain, DNS, Turnstile keys and the timer.
 
 ## Decided
 
-- **Security** (16/12/2026, after a review of database access): production runs as the restricted `zmmc_app` database login (see `docs/deploy.md` section 6), and sign in links (3 per address, 10 per visitor, per 15 minutes), bookings (5 per address, 20 per visitor, per hour) and manage page actions (30 per visitor per 15 minutes) are rate limited. Still open from the review: Turnstile keys for the booking site, storing manage tokens hashed, dropping `version` from `/api/health`, role checks inside the Discovery Day admin functions.
+- **Security** (16/12/2026, after a review of database access): production runs as the restricted `zmmc_app` database login (see `docs/deploy.md` section 6), and sign in links (3 per address, 10 per visitor, per 15 minutes), bookings (5 per address, 20 per visitor, per hour) and manage page actions (30 per visitor per 15 minutes) are rate limited. Turnstile is on for the booking site (widget "ZMMC Discovery Days" on book.thezeromilesmeatcompany.co.uk, managed mode, keys in Hostinger) and `app.zmmc.co.uk` is Proxied through Cloudflare (both 16/12/2026). Still open from the review: storing manage tokens hashed, dropping `version` from `/api/health`, role checks inside the Discovery Day admin functions.
 
 - **Releases** (16/12/2026): changes go straight to production. Pull requests go into `main`; `staging` is for larger changes Harry wants to try first.
 
