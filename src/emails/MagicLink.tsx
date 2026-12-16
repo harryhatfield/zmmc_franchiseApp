@@ -25,4 +25,4 @@ export default function MagicLink({ url, host }: MagicLinkProps) {
   );
 }
 
-MagicLink.PreviewProps = { url: "http://localhost:3000/api/auth/callback/resend?token=example", host: "app.zmmc.co.uk" } satisfies MagicLinkProps;
+MagicLink.PreviewProps = { url: "http://localhost:3000/login/confirm?code=example", host: "app.zmmc.co.uk" } satisfies MagicLinkProps;
