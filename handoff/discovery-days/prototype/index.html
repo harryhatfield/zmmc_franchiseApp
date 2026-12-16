@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ZMMC Discovery Day booking</title>
+<meta name="claude:search" content="A working booking page for farm discovery days: visitors pick a Saturday date with limited places, fill in a three-step form with tap-to-pick answers and a yes or no checklist and get confirmation email previews, or join a waiting list when a date is full with reschedule and cancel links. An admin tab shows every booking as a spreadsheet with places per date and a CSV export. Deep teal, gold and cream styling with a serif headline. Similar to an event booking or Calendly-style sign-up tool.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Cormorant+Garamond:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--teal:#0F1818;--teal2:#16221F;--gold:#C9A961;--goldh:#B8965A;--cream:#F5ECD5;--sand:#EADFC0;--bg:#F5ECD5;--card:#ffffff;--ink:#1B2420;--soft:#4A5450;--line:rgba(15,24,24,.12);--ok:#2f6b3a;--bad:#a3352b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Cormorant Garamond",Georgia,serif;line-height:1.1;margin:0;font-weight:600;letter-spacing:-.01em}
+.eyebrow,.step{font-family:Anton,Impact,sans-serif;font-size:12.5px;letter-spacing:.16em;text-transform:uppercase;font-weight:400;color:var(--gold)}
+.wrap{max-width:1120px;margin:0 auto;padding:0 22px}
+button,input,select{font:inherit;font-size:16px}
+button{cursor:pointer;min-height:44px;border-radius:3px;border:1px solid var(--gold);background:var(--gold);color:#0F1818;font-weight:600;padding:0 18px}
+button.ghost{background:transparent;color:var(--ink)}
+#next,#go,#back,#csv,#copy,#wlbtn,#wlgo,#wlx,#acc,#dec,#yes,#no,#cx,#ics,#ndabtn,#ndax,#ndacopy,#ndadl,#ndamark,.cta{font-family:Anton,Impact,sans-serif;font-weight:400;letter-spacing:.06em;text-transform:uppercase;font-size:15px;min-height:50px;padding:0 26px}
+.cta{display:inline-flex;align-items:center;justify-content:center;background:var(--gold);color:var(--teal);text-decoration:none;border-radius:3px}button:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+pre,.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--teal);border-bottom:1px solid rgba(245,236,213,.12);padding:14px 0;position:sticky;top:0;z-index:5}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.top img{height:46px;width:auto;display:block}
+.tr{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+nav{display:flex;gap:6px}
+nav a{color:#D9CBA3;text-decoration:none;padding:6px 10px;border-radius:3px;border:1px solid rgba(245,236,213,.16);font-size:12px}
+nav a[aria-current]{color:var(--gold);border-color:var(--gold)}
+.top .cta{min-height:42px;padding:0 18px;font-size:14px}
+.hero{position:relative;overflow:hidden;background:var(--teal);color:var(--cream);padding:96px 0 88px;min-height:min(86vh,760px);display:flex;align-items:center}
+.hero>.wrap{position:relative;z-index:1;width:100%}
+.hvid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0}
+.hero::after{content:'';position:absolute;inset:0;z-index:0;background:linear-gradient(90deg,rgba(15,24,24,.94) 0%,rgba(15,24,24,.82) 45%,rgba(15,24,24,.35) 100%),linear-gradient(0deg,rgba(15,24,24,.6),transparent 40%)}
+@media(max-width:860px){.hero::after{background:linear-gradient(0deg,rgba(15,24,24,.95) 0%,rgba(15,24,24,.82) 60%,rgba(15,24,24,.55) 100%)}}
+.hgrid{display:grid;grid-template-columns:minmax(0,640px);gap:48px;align-items:center}
+@media(max-width:860px){.hgrid{grid-template-columns:minmax(0,1fr)}.hero{padding:64px 0 56px;min-height:0}header{position:static}}
+.htext{display:flex;flex-direction:column;gap:20px}
+.hero h1{font-size:clamp(36px,5vw,58px);color:var(--cream)}
+.hero p{color:#D9CBA3;font-size:18px;line-height:1.6;margin:0;max-width:600px}
+.facts2{border:1px solid rgba(245,236,213,.16);border-radius:6px;padding:20px 22px;display:grid;gap:12px;background:rgba(245,236,213,.03)}
+.facts2 .when{font:600 22px "Cormorant Garamond",serif;color:var(--cream)}
+.facts2 ul{margin:0;padding:0;list-style:none;display:grid;gap:8px}
+.facts2 li{display:flex;gap:10px;align-items:flex-start;color:#D9CBA3;font-size:15.5px}
+.facts2 li::before{content:'';flex:none;width:20px;height:20px;border-radius:50%;margin-top:2px;background:var(--gold) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 13l4 4L19 7' stroke='%230F1818' stroke-width='2.8' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/12px no-repeat}
+.hart{border-radius:8px;background:radial-gradient(circle at 50% 40%,rgba(201,169,97,.22),transparent 65%),#16221F;border:1px solid rgba(245,236,213,.12);aspect-ratio:4/5;max-height:520px;display:grid;place-items:center;padding:30px}
+.hart img{width:min(70%,260px);height:auto}
+.banner{font-size:13px;color:#D9CBA3;opacity:.8}
+.hero.slim{padding:40px 0;min-height:0}
+</style>
+<header>
+  <div class="wrap top">
+    <img src="assets/lockup.png" alt="The Zero Miles Meat Company">
+    <div class="tr"><nav><a href="#book" id="nb">Booking</a><a href="#admin" id="na">Admin</a></nav><a class="cta" href="#choose" id="topcta">Book a place</a></div>
+  </div>
+</header>
+<section class="hero" id="hero">
+  <video class="hvid" id="hvid" autoplay muted loop playsinline preload="auto" poster="assets/hero-poster.jpg" aria-hidden="true"><source src="assets/hero.mp4" type="video/mp4"></video>
+  <div class="wrap hgrid">
+    <div class="htext">
+      <div class="eyebrow" id="hlabel">Franchise · Discovery Days</div>
+      <h1 id="htitle">See a working hub before you commit.</h1>
+      <p id="hsub">Spend a Saturday at Hampton Estate in Surrey, a working Zero Miles hub. See the on-farm processing container in action, walk the pasture, meet the team and find out whether running your own hub is right for your farm.</p>
+      <div class="facts2" id="hpills">
+        <div class="when">Saturdays, 24 April to 19 June 2027</div>
+        <ul>
+          <li><span><b style="color:var(--cream)">Hampton Estate, Surrey</b>. what3words and location details sent when you book</span></li>
+          <li><span><span id="htime">10:00 to 15:00</span>, every other Saturday</span></li>
+          <li><span>Limited to <span id="cap">15</span> farms a day</span></li>
+          <li>For farmers in England ready to start in the 2028 season</li>
+        </ul>
+      </div>
+      <div><a class="cta" id="hcta" href="#choose">Book a place</a></div>
+      <div class="banner" id="mode">Connecting to booking store…</div>
+    </div>
+  </div>
+</section>
+
+<style>
+main{padding:0}
+.band{padding:80px 0}
+.limit{border:1px solid rgba(201,169,97,.5);background:rgba(201,169,97,.08);border-radius:6px;padding:14px 18px;margin:-12px 0 32px;font-size:15px;line-height:1.6;color:#D9CBA3;max-width:820px}.limit b{color:var(--cream)}.limit a{color:var(--gold);font-weight:600;overflow-wrap:anywhere}
+.pics{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px;margin-bottom:44px}.pics figure{margin:0;border-radius:6px;overflow:hidden;aspect-ratio:4/3}.pics img{width:100%;height:100%;object-fit:cover;display:block}@media(max-width:640px){.pics{grid-template-columns:minmax(0,1fr)}}
+.whogrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}.whogrid p{margin:0;font-size:16.5px;line-height:1.7;color:var(--soft)}@media(max-width:760px){.whogrid{grid-template-columns:minmax(0,1fr)}}
+.close{text-align:center;position:relative;background:linear-gradient(rgba(15,24,24,.82),rgba(15,24,24,.88)),url(assets/birds.jpg) center/cover var(--teal)}.close .wrap{display:flex;flex-direction:column;align-items:center;gap:16px}.close h2{font-size:clamp(28px,3.4vw,42px);color:var(--cream);margin:0}.close p{margin:0;color:#D9CBA3;font-size:17px}.band.sand{background:var(--sand)}
+.head{display:flex;flex-direction:column;gap:12px;max-width:640px;margin-bottom:36px}.head .eyebrow{color:var(--teal)}
+.head h2{font-size:clamp(28px,3vw,40px);margin:0}
+.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px}
+@media(max-width:900px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:560px){.cards{grid-template-columns:minmax(0,1fr)}}
+.card{background:#fff;border:1px solid var(--line);border-radius:6px;padding:28px 24px;display:flex;flex-direction:column;gap:14px}
+.card h3{font:700 18px Inter,sans-serif;letter-spacing:0}.card p{margin:0;font-size:15px;line-height:1.6;color:var(--soft)}
+.badge{width:48px;height:48px;border-radius:50%;background:var(--teal);display:grid;place-items:center}.badge svg{width:24px;height:24px;stroke:var(--gold);fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.onteal{--bg:rgba(245,236,213,.05);--card:rgba(245,236,213,.04);--ink:#F5ECD5;--soft:#D9CBA3;--line:rgba(245,236,213,.16);--bad:#f0958b;--ok:#8fd19a;background:radial-gradient(ellipse 900px 500px at 50% 0%,rgba(201,169,97,.10),transparent),var(--teal);color:var(--ink)}
+.onteal .head .eyebrow,.onteal .step{color:var(--gold)}.onteal select option{background:#0F1818;color:#F5ECD5}
+.onteal button.ghost{color:var(--ink);border-color:rgba(245,236,213,.3)}
+.onteal .chosen{background:rgba(201,169,97,.12)}
+.onteal .date{background:rgba(245,236,213,.04)}.onteal .day{background:var(--gold);color:var(--teal)}.onteal .day b{color:var(--teal)}
+.view[hidden]{display:none}
+.grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
+h2{font-size:clamp(26px,3vw,34px);margin-bottom:12px}
+.step{font-size:13px;color:var(--soft);margin-bottom:4px}
+.dates{display:grid;gap:10px}
+.date{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:14px;align-items:center;text-align:left;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:12px 14px;min-height:72px;font-weight:400}
+.date[aria-pressed=true]{border:2px solid var(--gold);box-shadow:0 0 0 3px color-mix(in srgb,var(--gold) 25%,transparent)}
+.day{background:#0F1818;color:#F5ECD5;border-radius:4px;text-align:center;padding:6px 0;line-height:1.1}
+.day b{display:block;font:700 24px "Cormorant Garamond",serif;color:#C9A961}.day span{font-size:12px}
+.dname{font-weight:600}.bar{height:6px;background:var(--line);border-radius:3px;margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;background:var(--gold)}
+.left{font-size:14px;color:var(--soft);white-space:nowrap}.left.full{color:var(--bad);font-weight:600}
+form,.panel{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:24px}
+label{display:block;font-weight:600;font-size:13.5px;letter-spacing:.02em;margin:16px 0 8px}
+.onteal label{color:#D9CBA3}
+input[type=text],input[type=email],input[type=tel],select{width:100%;min-height:50px;border:1.5px solid var(--line);border-radius:3px;padding:0 12px;background:var(--bg);color:var(--ink)}
+.row2{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px}
+@media(max-width:480px){.row2{grid-template-columns:minmax(0,1fr);gap:0}}
+.radio{display:grid;gap:8px}.radio label{display:flex;gap:10px;align-items:center;margin:0;font-weight:400;border:1px solid var(--line);border-radius:8px;padding:10px 12px;min-height:44px}
+.radio input,.tick input{width:20px;height:20px;accent-color:var(--gold)}
+.tick{display:flex;gap:10px;align-items:flex-start;font-weight:400;font-size:14px;color:var(--soft)}
+.checks{display:grid;gap:10px;margin-bottom:14px}
+.chk{border:1px solid var(--line);border-radius:10px;padding:12px}
+.chk p{margin:0 0 8px;font-size:15px}
+.yn{display:flex;gap:8px}
+.yn label{flex:1;display:flex;justify-content:center;align-items:center;gap:8px;margin:0;font-weight:500;border:1px solid var(--line);border-radius:8px;min-height:44px;cursor:pointer}
+.yn input{width:18px;height:18px;accent-color:var(--gold)}
+.yn label:has(input:checked){border-color:var(--gold);background:color-mix(in srgb,var(--gold) 18%,transparent)}
+.hint{font-size:13px;color:var(--soft);margin-top:6px}
+.chosen{background:var(--bg);border-radius:8px;padding:10px 12px;font-size:15px}
+.err{color:var(--bad);font-size:14px;min-height:20px;margin-top:10px}
+fieldset{border:0;padding:0;margin:0}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.opt{font-weight:400;color:var(--soft);font-size:13px}
+.prog{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;list-style:none;padding:0;margin:16px 0 4px;counter-reset:s}
+.prog li{counter-increment:s;font-size:13px;color:var(--soft);border-top:4px solid var(--line);padding-top:6px}
+.prog li::before{content:counter(s) ". "}.prog li.on{color:var(--ink);font-weight:600;border-color:var(--gold)}.prog li.done{border-color:var(--gold)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{background:var(--bg);color:var(--ink);border:1px solid var(--line);font-weight:500;padding:0 14px;border-radius:99px}
+.chip[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:#0F1818}
+.ttl{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}.ttl h2{margin:0}
+.test{min-height:38px;font-size:14px;border-style:dashed}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.nav2{display:flex;gap:10px;margin-top:18px}.nav2 button{flex:1}
+.small{font-size:13px;color:var(--soft)}
+.notice{text-align:center;display:flex;flex-direction:column;align-items:center;gap:14px;max-width:720px;margin:0 auto}.notice .eyebrow{color:var(--teal)}
+.notice h2{font-size:clamp(28px,3vw,40px);margin:0}.notice p{margin:0;font-size:16.5px;line-height:1.65;color:var(--soft);max-width:600px}.notice p b{color:var(--ink)}.notice a{color:var(--teal);font-weight:600;text-decoration:underline;overflow-wrap:anywhere}
+.bio{margin-top:16px;display:grid;grid-template-columns:26px minmax(0,1fr);column-gap:14px}.bio::before{content:'';grid-row:span 2;width:26px;height:26px;border-radius:50%;margin-top:2px;background:var(--gold) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 13l4 4L19 7' stroke='%230F1818' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/14px no-repeat}
+.bio h3{font:700 16px Inter,sans-serif;margin-bottom:2px}.bio p{margin:0;font-size:15px;color:var(--soft)}
+.mbio{border-left:4px solid #C9A961;padding:8px 12px;background:#faf6ea;font-size:14px}
+</style>
+<main>
+
+<section class="view" id="v-book">
+  <div class="band onteal" id="choose">
+  <div class="wrap">
+  <div class="head"><div class="eyebrow">Reserve your place</div><h2>Book your Discovery Day. Places are limited.</h2></div>
+  <div class="limit" role="note"><b>Please only book if you are genuinely interested in the opportunity and in a position to start in the <span id="ssn">2028</span> season.</b> Curious, but not there yet? Email <a id="vmail" href="mailto:harry@thezeromilesmeatcompany.co.uk">harry@thezeromilesmeatcompany.co.uk</a> and we can arrange a farm visit separately.</div>
+  <div class="grid">
+    <div>
+      <div class="step">Step 1</div>
+      <h2>Choose your Saturday</h2>
+      <div class="dates" id="dates"></div>
+      <p class="small" id="dinfo"></p>
+      <div class="bio"><h3>Biosecurity</h3><p id="bio"></p></div>
+      <div class="bio"><h3>Working farm</h3><p id="safe"></p></div>
+    </div>
+    <form id="f" novalidate>
+      <div class="step">Step 2</div>
+      <div class="ttl"><h2>Your details</h2><button type="button" class="ghost test" id="fillt" hidden>Fill test data</button></div>
+      <div class="chosen" id="chosen">No date selected yet.</div>
+      <ol class="prog" id="prog"><li>You</li><li>Your farm</li><li>Finish</li></ol>
+      <fieldset class="pg">
+        <legend class="sr">About you</legend>
+        <label for="name">Full name</label><input type="text" id="name" autocomplete="name">
+        <div class="row2"><div><label for="email">Email</label><input type="email" id="email" autocomplete="email"></div><div><label for="phone">Phone</label><input type="tel" id="phone" autocomplete="tel"></div></div>
+        <label for="farm">Farm name <span class="opt">optional</span></label><input type="text" id="farm" autocomplete="organization">
+        <div class="row2"><div><label for="loc">Farm location (town or county)</label><input type="text" id="loc"></div><div><label for="pc">Postcode</label><input type="text" id="pc" autocomplete="postal-code"></div></div>
+        <label>How many people are coming?</label><div class="chips" data-g="attending"></div>
+      </fieldset>
+      <fieldset class="pg" hidden>
+        <legend class="sr">Your farm</legend>
+        <label>Land you could put to pasture</label><div class="chips" data-g="acres"></div>
+        <label>What do you farm now? <span class="opt">tap all that apply</span></label><div class="chips" data-g="enterprise"></div>
+        <label>Where do you sell now? <span class="opt">tap all that apply</span></label><div class="chips" data-g="sales"></div>
+        <label>Already on site? <span class="opt">tap all that apply</span></label><div class="chips" data-g="site"></div>
+      </fieldset>
+      <fieldset class="pg" hidden>
+        <legend class="sr">Finish</legend>
+        <label>How would you fund a container?</label><div class="chips" data-g="funding"></div>
+        <label for="heard">How did you hear about us?</label><select id="heard"></select>
+        <label>Before you come</label>
+        <div class="checks" id="checks"></div>
+        <label for="needs">Dietary or access needs <span class="opt">optional</span></label><input type="text" id="needs">
+        <label class="tick"><input type="checkbox" id="consent"> I'm happy for ZMMC to store these details to manage my booking and to contact me about the franchise.</label>
+        <label class="tick"><input type="checkbox" id="mkt"> Keep me updated with ZMMC news and future events. <span class="opt">optional</span></label>
+      </fieldset>
+      <div class="hp" aria-hidden="true"><label for="website">Website</label><input type="text" id="website" tabindex="-1" autocomplete="off"></div>
+      <div class="nav2"><button type="button" class="ghost" id="back" hidden>Back</button><button type="button" id="next">Next</button><button type="submit" id="go" hidden>Confirm my place</button></div>
+      <div class="err" id="ferr" role="alert"></div>
+    </form>
+  </div>
+  </div>
+  </div>
+  <div class="band sand">
+    <div class="wrap">
+      <div class="head"><div class="eyebrow">On the day</div><h2>What you'll see and do</h2></div>
+      <div class="cards">
+        <div class="card"><div class="badge"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="12" rx="1"/><path d="M3 11h18M8 7v12M16 7v12"/></svg></div><h3>The container, working</h3><p>See the 40ft on-farm processing container set up at a working hub and talked through step by step.</p></div>
+        <div class="card"><div class="badge"><svg viewBox="0 0 24 24"><path d="M3 20h18M5 20V11l7-5 7 5v9"/><path d="M9 20v-5h6v5"/></svg></div><h3>Birds on pasture</h3><p>Walk the field, see the chicken tractors and how the birds are reared, moved and cared for through the season.</p></div>
+        <div class="card"><div class="badge"><svg viewBox="0 0 24 24"><path d="M4 20V10M12 20V4M20 20v-7"/></svg></div><h3>The numbers, under NDA</h3><p>Sign our NDA and we'll take you through the franchise figures face to face, with time to ask the hard questions.</p></div>
+        <div class="card"><div class="badge"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3 2.7-5 6-5s6 2 6 5M14.5 15.5c2.8-.4 6.5.8 6.5 4.5"/></svg></div><h3>Time with the founders</h3><p>Talk to Harry and Maciej about territories, training, set-up and what a season really looks like.</p></div>
+      </div>
+    </div>
+  </div>
+  <div class="band">
+    <div class="wrap who">
+      <div class="pics">
+        <figure><img src="assets/tractors.jpg" alt="Mobile chicken tractors on pasture with birds inside" loading="lazy"></figure>
+        <figure><img src="assets/birds.jpg" alt="Three pasture-raised chickens in long grass" loading="lazy"></figure>
+      </div>
+      <div class="head"><div class="eyebrow">Who we are</div><h2>One farm. One container. A better way of doing it.</h2></div>
+      <div class="whogrid">
+        <p>The Zero Miles Meat Company puts poultry production back in the hands of the farmers who raise it. Our birds live on pasture in mobile tractors and are processed in an on-farm container, then sold through the farm gate, local butchers and farm shops, without ever leaving the farm to be processed.</p>
+        <p>The model has been run and proven at our founding hub. Founding franchise territories are now open in England, and Discovery Days are the step where you see it working for yourself before you apply.</p>
+      </div>
+    </div>
+  </div>
+  <div class="band onteal close">
+    <div class="wrap">
+      <div class="eyebrow">Spring and summer 2027</div>
+      <h2>Save your place on a Discovery Day</h2>
+      <p>Hampton Estate, Surrey. Saturdays from 24 April to 19 June. Limited to <span class="capx">15</span> farms a day.</p>
+      <a class="cta" href="#choose">Book a place</a>
+    </div>
+  </div>
+</section>
+
+<style>
+.mail{padding-top:48px;padding-bottom:64px}
+.mailcard{background:#fff;color:#1d1d1b;border-radius:14px;overflow:hidden;border:1px solid var(--line);max-width:640px}
+.mhead{background:#f3f1ea;padding:12px 16px;font-size:13px;color:#555;display:grid;gap:2px}
+.mhead b{color:#1d1d1b}
+.mbody{padding:0 0 18px}
+.mbrand{background:#0F1818;color:#C9A961;padding:16px 22px}
+.mtext{padding:4px 22px}
+.mtext p{margin:12px 0}
+.mbox{background:#F5ECD5;border-radius:8px;padding:12px 14px;margin:14px 0;line-height:1.7}
+.mbtns{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}
+.mbtns a{display:inline-block;padding:12px 20px;border-radius:3px;text-decoration:none;font:400 14px Anton,Impact,sans-serif;letter-spacing:.06em;text-transform:uppercase;background:#C9A961;color:#0F1818}
+.mbtns a.alt{background:#fff;border:1px solid #0F1818;color:#0F1818}
+.mfoot{padding:0 22px;font-size:12px;color:#777}
+</style>
+<section class="mail wrap" id="mail" hidden aria-live="polite"></section>
+
+<style>
+.mg{max-width:760px;padding-top:48px;padding-bottom:64px}
+.mg h2{margin-top:4px}
+.facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 16px;margin:14px 0 18px;font-size:15px}
+.facts dt{color:var(--soft)}.facts dd{margin:0;font-weight:500;overflow-wrap:anywhere}
+.alts{display:grid;gap:8px;margin:10px 0 18px}
+.alts button{justify-content:space-between;display:flex;align-items:center;background:var(--bg);color:var(--ink);border:1px solid var(--line);font-weight:500;text-align:left}
+.offer{border:2px solid var(--gold);border-radius:12px;padding:14px;margin:14px 0}.offer h3{font-size:24px}
+.confirm{border:1px solid var(--bad);border-radius:10px;padding:14px;margin-top:12px}
+.danger{background:var(--bad);border-color:var(--bad);color:#fff}
+.status{display:inline-block;font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
+.status.w{background:color-mix(in srgb,var(--gold) 25%,transparent);color:var(--ink)}
+.status.x{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad)}
+</style>
+<section class="view mg wrap" id="v-manage" hidden><div class="panel" id="mpanel"></div></section>
+
+<style>
+.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:22px}
+.tile{background:#0F1818;color:#F5ECD5;border-radius:12px;padding:14px}
+.tile h3{font-size:22px;color:#C9A961}.tile .n{font:700 34px "Cormorant Garamond",serif}.tile .bar{background:#2b3a38}
+.tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.tools input,.tools select{width:auto;flex:1 1 180px}
+table{width:100%;border-collapse:collapse;background:var(--card);font-size:14px}
+th,td{padding:10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-weight:600;background:color-mix(in srgb,var(--gold) 22%,var(--card));white-space:nowrap}
+td button{min-height:36px;padding:0 10px;font-size:13px}
+.wlp{margin-bottom:16px}.wlp h3{font-size:24px}#wlprev{margin-top:16px}
+textarea{width:100%;border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--bg);color:var(--ink);font:inherit;font-size:16px;resize:vertical}
+.det{margin-top:16px}.det dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 16px;margin:10px 0 0;font-size:14px}.det dt{color:var(--soft)}.det dd{margin:0;overflow-wrap:anywhere}
+.empty{padding:22px;text-align:center;color:var(--soft)}
+.live{margin-top:28px}
+.live summary{cursor:pointer;font:700 24px "Cormorant Garamond",serif;min-height:44px}
+.live ol{padding-left:20px}.live li{margin:8px 0}
+.note{font-size:14px;color:var(--soft);min-height:20px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 10px;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--soft)}.stack td:empty{display:none}}
+</style>
+<section class="view wrap" id="v-admin" hidden style="padding-top:48px;padding-bottom:64px">
+  <h2>Bookings</h2>
+  <div class="sum" id="sum"></div>
+  <div class="tools">
+    <input type="text" id="q" placeholder="Search name, email or location" aria-label="Search bookings">
+    <select id="fd" aria-label="Filter by date"></select>
+    <select id="fs" aria-label="Filter by status"><option value="">All statuses</option><option value="confirmed">Confirmed</option><option value="waitlist">Waiting list</option><option value="cancelled">Cancelled</option></select>
+    <button id="csv">Download CSV</button>
+    <button class="ghost" id="copy">Copy for spreadsheet</button>
+    <button class="ghost" id="wlbtn">Email waiting list</button>
+    <button class="ghost" id="ndabtn">NDA CSV</button>
+  </div>
+  <div class="panel wlp" id="wlp" hidden>
+    <h3>Email the waiting list</h3>
+    <label for="wld">Send to</label><select id="wld"></select>
+    <label for="wls">Subject</label><input type="text" id="wls">
+    <label for="wlb">Message <span class="opt">use {first}, {date} and {open_dates}</span></label><textarea id="wlb" rows="9"></textarea>
+    <p class="small" id="wlc"></p>
+    <div class="nav2"><button type="button" class="ghost" id="wlx">Close</button><button type="button" id="wlgo">Send</button></div>
+    <div id="wlprev"></div>
+  </div>
+  <div class="panel wlp" id="ndap" hidden>
+    <h3>NDAs to send</h3>
+    <p class="small">Farmers with a confirmed or offered place who agreed to sign the NDA and haven't been sent it yet. Download the CSV for your e-signing tool, send the NDAs, then mark them as sent.</p>
+    <p id="ndac"></p>
+    <div class="nav2"><button type="button" class="ghost" id="ndax">Close</button><button type="button" class="ghost" id="ndacopy">Copy CSV</button><button type="button" id="ndadl">Download CSV</button></div>
+    <div class="nav2"><button type="button" id="ndamark">Mark these as sent</button></div>
+  </div>
+  <div class="note" id="anote"></div>
+  <div class="scroll"><table class="stack" id="tbl"><thead><tr><th>Name</th><th>Phone</th><th>Location</th><th>People</th><th>Acres</th><th>Funding</th><th>Date</th><th>Status</th><th></th></tr></thead><tbody id="tb"></tbody></table></div>
+  <div class="panel det" id="det" hidden></div>
+
+  <details class="live">
+    <summary>Making it live on book.thezeromilesmeatcompany.co.uk</summary>
+    <ol>
+      <li><b>Address:</b> book.thezeromilesmeatcompany.co.uk, served by the ZMMC Node.js web app on Hostinger. In Cloudflare, add a CNAME for <code>book</code> pointing at the Hostinger app (proxied, with SSL), and add book.thezeromilesmeatcompany.co.uk as a domain on the Hostinger app. Emails and links then all sit on the same brand domain.</li>
+      <li><b>Stack:</b> bookings in Neon Postgres, emails through Resend from the thezeromilesmeatcompany.co.uk domain. This page's layout, copy and CONFIG carry straight across.</li>
+      <li><b>Tables:</b> <code>discovery_days</code> (date, venue, capacity, start, end, booking cut-off), <code>bookings</code> (every form field, status: confirmed / waitlist / offered / cancelled, offer_expires_at, private manage_token, created_at), <code>booking_waitlist_dates</code> (booking, day, joined_at) and <code>booking_events</code> (who changed what, and every email sent).</li>
+      <li><b>No overbooking:</b> book, move and promote inside one database transaction that locks the day's row (<code>SELECT ... FOR UPDATE</code>), counts confirmed plus offered places, then writes. A unique rule on email for active bookings stops one farmer holding two places.</li>
+      <li><b>Waiting list order:</b> first come, first served on joined_at. Promoting a farmer sets them to offered on one day and removes their other waiting dates in the same transaction.</li>
+      <li><b>48 hour offers:</b> a scheduled job every 15 minutes (Hostinger cron calling a protected endpoint) expires lapsed offers, returns the farmer to any other waiting dates, and offers the place to the next person or releases it.</li>
+      <li><b>Emails:</b> Resend templates for confirmed, moved, cancelled, waiting list, place offered, offer expired, prospectus, webinar and NDA, plus the .ics attachment. Manage links (book.thezeromilesmeatcompany.co.uk/manage/&lt;token&gt;) use the long random manage_token, never the booking reference.</li>
+      <li><b>Admin:</b> sits behind the franchisor login in the web app: bookings table, per-day counts, email the waiting list, cancel, check-in list and CSV export.</li>
+      <li><b>NDAs:</b> not automated. Farmers who agree to sign are listed under NDA CSV; download the CSV (Disclosee name, Disclosee email, Discloser name, Discloser email) for your e-signing tool, send, then mark as sent.</li>
+      <li><b>Before launch:</b> set testButton to false, clear sample bookings, verify the sending domain in Resend (SPF and DKIM), add the privacy notice link and spam protection (honeypot plus Cloudflare Turnstile).</li>
+    </ol>
+  </details>
+</section>
+
+</main>
+
+<style>
+footer{border-top:1px solid var(--line);padding:44px 0;text-align:center}
+footer .wrap{display:flex;flex-direction:column;align-items:center;gap:16px}
+footer img{height:56px;width:auto}footer p{margin:0;font-size:13.5px;color:#5A645F;line-height:1.7;max-width:540px}footer a{color:inherit}
+footer .tm{font-size:12px;color:#8A9088}
+</style>
+<footer>
+  <div class="wrap">
+    <img src="assets/roundel-dark.png" alt="The Zero Miles Meat Company">
+    <p><i>Meat, raised and sold as close to home as possible.</i></p>
+    <p>The Zero Miles Meat Company® Ltd · Company No. 16993134<br>Registered office: Albany House, 14 Shute End, Wokingham, Berkshire, RG40 1BJ<br>info@thezeromilesmeatcompany.co.uk · 020 8720 9265 · FSB member</p>
+    <p class="tm">The Zero Miles Meat Company® and the roundel logo® are registered trademarks of The Zero Miles Meat Company Ltd.</p>
+  </div>
+</footer>
+
+<script>
+{
+/* ===== CONFIG: edit here ===== */
+const CFG={
+  max:15,
+  testButton:true, /* set to false before going live */
+  offerHours:48, /* time a farmer has to accept a place offered from the waiting list */
+  start:'10:00',
+  end:'15:00',
+  venue:'Hampton Estate, Surrey',
+  venueNote:'what3words and full location details are sent when you book',
+  w3w:'///tasteful.measures.asterisk',        /* e.g. ///word.word.word  (shown in confirmation emails) */
+  directions:'', /* parking and arrival notes (shown in confirmation emails) */
+  from:'ZMMC Discovery Days <discoverydays@thezeromilesmeatcompany.co.uk>',
+  reply:'info@thezeromilesmeatcompany.co.uk',
+  season:'2028',
+  ndaDiscloser:{name:'Harry Hatfield',email:'harry@thezeromilesmeatcompany.co.uk'}, /* ZMMC signer on the NDA CSV */
+  visits:'harry@thezeromilesmeatcompany.co.uk',
+  safety:'This is a working farm. Children must be supervised at all times, and please leave dogs at home.',
+  biosecurity:'Please wear suitable footwear, such as wellies or rubber boots, that can be foot dipped on arrival. This is especially important if you are coming from a livestock or poultry farm.'
+};
+/* Checklist: anyone answering No gets a separate email with the link */
+const CHECKS=[
+  {key:'prospectus',q:'Have you read our Franchise Prospectus?',col:'Read prospectus',sendOn:'no',hint:"No problem. We'll email it to you.",
+   url:'', /* no public link: the prospectus is attached to the email, as on the website */
+   subject:'Your ZMMC Franchise Prospectus',
+   body:'Our Franchise Prospectus is attached to this email for you to read before your Discovery Day. It covers how the franchise works, the on-farm processing container, our rearing standards and the support you get from us.',
+   button:'Read the prospectus'},
+  {key:'webinar',q:'Have you watched our Farmers Weekly webinar?',col:'Watched webinar',sendOn:'no',hint:"No problem. We'll email you the link.",
+   url:'https://thezeromilesmeatcompany.co.uk/regenerative-farming/',
+   subject:'Watch our Farmers Weekly webinar',
+   body:'Here is the recording of our Farmers Weekly webinar on small-scale production versus factory farming. It is a good primer before your Discovery Day and answers many of the questions farmers ask us first.',
+   button:'Watch the webinar'},
+  {key:'nda',q:'Happy to sign an NDA before the day, so we can show you the franchise figures?',col:'NDA',sendOn:'yes',auto:false,hint:"Great. We'll send you the NDA to sign before the day.",
+   url:'https://thezeromilesmeatcompany.co.uk/nda',
+   subject:'Your ZMMC NDA to sign before the Discovery Day',
+   body:'Thanks for agreeing to sign our non-disclosure agreement. Once it is signed we can take you through the franchise Economic Illustrations on the day.',
+   button:'Review and sign the NDA'}
+];
+const DATES=['2027-04-24','2027-05-08','2027-05-22','2027-06-05','2027-06-19'];
+const FUND=['Equipment finance','Own capital','A mix of finance and capital','Not sure yet'];
+/* Tap-to-pick answers. multi:true lets people pick several */
+const GROUPS={
+  attending:{multi:false,opts:['1','2','3','4']},
+  acres:{multi:false,opts:['Under 10 acres','10 to 50','50 to 200','Over 200']},
+  enterprise:{multi:true,opts:['Arable','Beef','Sheep','Dairy','Pigs','Poultry','Mixed','Not farming yet']},
+  sales:{multi:true,opts:['Farm shop','Butcher','Box scheme','Restaurants','Markets','Online','None yet']},
+  site:{multi:true,opts:['Hardstanding','Mains water','Mains power','Not sure']},
+  funding:{multi:false,opts:FUND}
+};
+const HEARD=['Farmers Weekly','Farmers Weekly webinar','Google','Social media','Word of mouth','Show or event','Other'];
+/* ============================= */
+const TIME=`${CFG.start} to ${CFG.end}`;
+
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const D=d=>new Date(d+'T12:00:00');
+const long=d=>D(d).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+const short=d=>D(d).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+const stamp=t=>t?new Date(t).toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const rid=()=>Math.random().toString(36).slice(2,8)+Date.now().toString(36).slice(-4);
+const me=rid();let loadedAt=Date.now();
+const todayStr=(()=>{const t=new Date();return t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0')})();
+const open=d=>d>todayStr;
+
+let db=null,downloads=null,rows=new Map(),loaded=false,chosen=null,wlDates=[],view='book',mgId=null,confirmCancel=false,lastMail=null;
+
+const wdates=r=>r.status==='waitlist'&&r.dates&&r.dates.length?r.dates:[r.date];
+const listDates=r=>{const a=wdates(r);return a.length>1?a.map(short).join(', ').replace(/, ([^,]*)$/,' or $1'):long(a[0])};
+const waiting=d=>[...rows.values()].filter(r=>r.status==='waitlist'&&wdates(r).includes(d)).sort((a,b)=>a.created.localeCompare(b.created));
+const taken=d=>[...rows.values()].filter(r=>r.date===d&&(r.status==='confirmed'||r.status==='offered')).length;
+const left=d=>Math.max(0,CFG.max-taken(d));
+
+/* ---------- booking page ---------- */
+let sel={},pg=0;
+const renderChips=()=>document.querySelectorAll('.chips').forEach(el=>{const g=el.dataset.g;el.innerHTML=GROUPS[g].opts.map(o=>`<button type="button" class="chip" data-v="${esc(o)}" aria-pressed="${(sel[g]||[]).includes(o)}">${esc(o)}</button>`).join('')});
+renderChips();
+$('#f').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;const g=b.parentElement.dataset.g,v=b.dataset.v,cur=sel[g]||[];
+  sel[g]=GROUPS[g].multi?(cur.includes(v)?cur.filter(x=>x!==v):[...cur,v]):[v];
+  b.parentElement.querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',sel[g].includes(c.dataset.v)));$('#ferr').textContent=''});
+$('#heard').innerHTML='<option value="">Choose one</option>'+HEARD.map(h=>`<option>${esc(h)}</option>`).join('');
+$('#checks').innerHTML=CHECKS.map(c=>`<div class="chk" role="radiogroup" aria-label="${esc(c.q)}"><p>${esc(c.q)}</p><div class="yn"><label><input type="radio" name="ck-${c.key}" value="yes"> Yes</label><label><input type="radio" name="ck-${c.key}" value="no"> No</label></div><div class="hint" id="h-${c.key}" hidden>${esc(c.hint)}</div></div>`).join('');
+$('#checks').addEventListener('change',e=>{const c=CHECKS.find(c=>e.target.name==='ck-'+c.key);if(c)$('#h-'+c.key).hidden=e.target.value!==c.sendOn});
+function showPg(){
+  document.querySelectorAll('.pg').forEach((f,i)=>f.hidden=i!==pg);
+  document.querySelectorAll('#prog li').forEach((l,i)=>{l.className=i===pg?'on':i<pg?'done':''});
+  $('#back').hidden=pg===0;$('#next').hidden=pg===2;$('#go').hidden=pg!==2;
+}
+const stCls=st=>st==='confirmed'?'':st==='waitlist'||st==='offered'?'w':'x',stName=st=>({confirmed:'Confirmed',waitlist:'Waiting list',offered:'Offer pending'})[st]||'Cancelled';
+const hrs=CFG.offerHours+' hours';
+const one=g=>(sel[g]||[])[0]||'',many=g=>(sel[g]||[]).join(', ');
+function check(p){
+  const val=id=>$('#'+id).value.trim();
+  if(p===0){
+    if(!chosen)return 'Please choose a Saturday first.';
+    if(!val('name'))return 'Please add your name.';
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val('email')))return 'Please check your email address.';
+    if(val('phone').replace(/\D/g,'').length<10)return 'Please add a phone number.';
+    if(!val('loc')||!val('pc'))return 'Please add your farm location and postcode.';
+    if(!one('attending'))return 'Please tell us how many people are coming.';
+  }
+  if(p===1){
+    if(!one('acres'))return 'Please pick how much land you could use.';
+    if(!many('enterprise'))return 'Please tap what you farm now.';
+    if(!many('sales'))return 'Please tap where you sell now, or None yet.';
+    if(!many('site'))return "Please tap what's on site, or Not sure.";
+  }
+  if(p===2){
+    if(!one('funding'))return 'Please tell us how you would fund a container.';
+    if(!val('heard'))return 'Please tell us how you heard about us.';
+    for(const c of CHECKS)if(!document.querySelector(`input[name=ck-${c.key}]:checked`))return `Please answer: ${c.q}`;
+    if(!$('#consent').checked)return 'Please tick the consent box so we can manage your booking.';
+  }
+  return '';
+}
+$('#next').addEventListener('click',()=>{const m=check(pg);$('#ferr').textContent=m;if(!m){pg++;showPg();$('#f').scrollIntoView({block:'start',behavior:'smooth'})}});
+$('#back').addEventListener('click',()=>{pg--;showPg();$('#ferr').textContent=''});
+showPg();
+if(CFG.testButton){$('#fillt').hidden=false;$('#fillt').addEventListener('click',()=>{
+  const pick=a=>a[Math.floor(Math.random()*a.length)],n=Math.floor(Math.random()*9000+1000);
+  const firsts=['Tom','Sarah','James','Emma','Will','Lucy','Rob','Kate'],lasts=['Ashby','Cole','Harding','Marsh','Pryce','Thornton','Wells'];
+  const places=[['Hampshire','SO20 6AB'],['Oxfordshire','OX7 3QP'],['Wiltshire','SN8 2LT'],['Devon','EX16 9RJ'],['Kent','TN27 0DH']];
+  if(!chosen&&!wlDates.length){chosen=DATES.find(d=>open(d)&&left(d)>0)||null;if(!chosen){wlDates=DATES.filter(open).slice(0,2);chosen=wlDates[0]||null}}
+  const nm=pick(firsts)+' '+pick(lasts),pl=pick(places);
+  $('#name').value=nm;$('#email').value=`test${n}@example.com`;$('#phone').value='07700 9'+String(n).slice(0,5).padEnd(5,'0');
+  $('#farm').value=nm.split(' ')[1]+' Farm';$('#loc').value=pl[0];$('#pc').value=pl[1];
+  sel={};Object.entries(GROUPS).forEach(([g,o])=>{sel[g]=o.multi?[...new Set([pick(o.opts),pick(o.opts)])]:[pick(o.opts)]});renderChips();
+  $('#heard').value=pick(HEARD);
+  CHECKS.forEach(c=>{const v=pick(['yes','no']);document.querySelector(`input[name=ck-${c.key}][value=${v}]`).checked=true;$('#h-'+c.key).hidden=v!==c.sendOn});
+  $('#consent').checked=true;$('#mkt').checked=Math.random()<.5;
+  loadedAt=0;pg=2;showPg();renderDates();$('#ferr').textContent='Test data filled. Change anything you like, then confirm.';
+})}
+$('#htime').textContent=TIME;
+try{if(matchMedia('(prefers-reduced-motion: reduce)').matches){const v=$('#hvid');v.removeAttribute('autoplay');v.pause()}}catch(x){}$('#bio').textContent=CFG.biosecurity;$('#safe').textContent=CFG.safety;$('#ssn').textContent=CFG.season;$('#vmail').textContent=CFG.visits;$('#vmail').href='mailto:'+CFG.visits;$('#cap').textContent=CFG.max;document.querySelectorAll('.capx').forEach(e=>e.textContent=CFG.max);
+$('#dinfo').textContent=`Every other Saturday, ${TIME}, at ${CFG.venue}. ${CFG.venueNote[0].toUpperCase()+CFG.venueNote.slice(1)}.`;
+document.querySelectorAll('a[href="#choose"]').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();if(view!=='book')location.hash='book';setTimeout(()=>$('#choose').scrollIntoView({behavior:'smooth'}),50)}));
+
+function renderDates(){
+  $('#dates').innerHTML=DATES.map(d=>{
+    const l=left(d),closed=!open(d),w=waiting(d).length;
+    const pct=Math.round(taken(d)/CFG.max*100);
+    return `<button type="button" class="date" data-d="${d}" aria-pressed="${chosen===d||wlDates.includes(d)}" ${closed?'disabled':''}>
+      <span class="day"><b>${D(d).getDate()}</b><span>${D(d).toLocaleDateString('en-GB',{month:'short'})}</span></span>
+      <span><span class="dname">${long(d)}</span><span class="bar"><i style="width:${pct}%"></i></span></span>
+      <span class="left ${closed||l===0?'full':''}">${closed?'Closed':l===0?'Full<br><span class="small">Join waiting list</span>':l+' of '+CFG.max+' left'}</span></button>`}).join('');
+  const wl=wlDates.length>0;
+  $('#chosen').innerHTML=wl?`<b>Waiting list for ${esc(wlDates.length>1?wlDates.map(short).join(', '):long(wlDates[0]))}</b><br><span class="small">${wlDates.length>1?"You'll be offered the first of these dates where a place opens up.":"This date is full. Tap any other full dates you could also make, and you'll be offered the first place that opens up."}</span>`
+    :chosen?`<b>${esc(long(chosen))}</b>, ${esc(TIME)}`:'No date selected yet.';
+  $('#go').textContent=wl?'Join the waiting list':'Confirm my place';
+}
+$('#dates').addEventListener('click',e=>{const b=e.target.closest('.date');if(!b||b.disabled)return;const d=b.dataset.d;
+  if(left(d)>0){wlDates=[];chosen=d}
+  else{wlDates=wlDates.includes(d)?wlDates.filter(x=>x!==d):[...wlDates,d].sort();chosen=wlDates[0]||null}
+  renderDates();$('#ferr').textContent=''});
+
+async function claim(date,write){
+  if(!db){if(left(date)<1)return false;await write();return true}
+  const lock=db.doc('locks/'+date);let got=false;
+  for(let i=0;i<8&&!got;i++){const r=await lock.acquire({holder:me,ttlMs:4000});if(r.acquired)got=true;else await sleep(500+Math.random()*700)}
+  if(!got)throw new Error('busy');
+  const q=await db.collection('bookings').where('date','==',date).get();
+  if(q.docs.filter(s=>s.data().status==='confirmed').length>=CFG.max)return false;
+  await write();return true;
+}
+/* Offer a freed place to the longest-waiting farmer for that date.
+   A farmer is only ever given ONE place: before promoting we take a short lock on the
+   farmer, re-read their record fresh, and skip them if they are no longer waiting
+   (already placed on another date, cancelled, or already booked under the same email). */
+async function freshRow(id){
+  if(!db)return rows.get(id);
+  const snap=await db.doc('bookings/'+id).get();return snap.exists?snap.data():null;
+}
+async function lockFarmer(id){
+  if(!db)return true;
+  const r=await db.doc('locks/farmer-'+id).acquire({holder:me,ttlMs:5000});return r.acquired;
+}
+async function promote(date){
+  const out=[],tried=new Set();
+  for(;;){
+    if(left(date)<1)break;
+    const w=waiting(date).find(x=>!tried.has(x.id));if(!w)break;
+    tried.add(w.id);
+    try{
+      if(!await lockFarmer(w.id))continue;
+      let placed=null;
+      const ok=await claim(date,async()=>{
+        const cur=await freshRow(w.id);
+        if(!cur||cur.status!=='waitlist'||!wdates(cur).includes(date))return;
+        const booked=[...rows.values()].some(r=>r.id!==cur.id&&r.email===cur.email&&(r.status==='confirmed'||r.status==='offered'));
+        if(booked)return;
+        placed={...cur,date,status:'offered',offerExpires:new Date(Date.now()+CFG.offerHours*3600e3).toISOString(),updated:new Date().toISOString(),log:[...(cur.log||[]),`Offered a place on ${date}, ${CFG.offerHours} hours to accept`]};
+        await save(placed);
+      });
+      if(!ok)break;
+      if(placed)out.push(placed);
+    }catch(x){break}
+  }
+  return out;
+}
+/* An offer that is declined or runs out goes back to the farmer's other waiting dates
+   (if any), then the place is offered to the next person or released to the form. */
+async function releaseOffer(id,why){
+  if(!await lockFarmer(id))return null;
+  const cur=await freshRow(id);
+  if(!cur||cur.status!=='offered')return null;
+  if(why==='expired'&&new Date(cur.offerExpires)>new Date())return null;
+  const rest=(cur.dates||[]).filter(d=>d!==cur.date&&open(d));
+  const n=rest.length?{...cur,status:'waitlist',dates:rest,date:rest[0],offerExpires:null,updated:new Date().toISOString(),log:[...(cur.log||[]),`Offer ${why} for ${cur.date}, still waiting for ${rest.join(', ')}`]}
+    :{...cur,status:'cancelled',offerExpires:null,updated:new Date().toISOString(),log:[...(cur.log||[]),`Offer ${why} for ${cur.date}`]};
+  await save(n);
+  const next=await promote(cur.date);
+  return {n,next,date:cur.date};
+}
+let sweeping=false;
+async function sweep(){
+  if(sweeping||!loaded)return;sweeping=true;const msgs=[];
+  try{for(const r of [...rows.values()].filter(r=>r.status==='offered'&&new Date(r.offerExpires)<=new Date())){
+    const res=await releaseOffer(r.id,'expired');
+    if(res)msgs.push(`${r.name}'s offer for ${short(res.date)} expired. `+(res.next.length?`Offered to ${res.next.map(x=>x.name).join(', ')}.`:'Place released to the booking form.'));
+  }}catch(x){}
+  sweeping=false;
+  if(msgs.length&&$('#anote'))$('#anote').textContent=msgs.join(' ');
+}
+setInterval(sweep,60000);
+async function save(r){
+  rows.set(r.id,r);
+  if(db)await db.doc('bookings/'+r.id).set(r);
+  renderAll();
+}
+
+$('#f').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const err=m=>{$('#ferr').textContent=m};
+  if(pg<2){$('#next').click();return}
+  for(let p=0;p<3;p++){const m=check(p);if(m){pg=p;showPg();return err(m)}}
+  const val=id=>$('#'+id).value.trim();
+  const v={name:val('name'),email:val('email').toLowerCase(),phone:val('phone'),farm:val('farm'),location:val('loc'),postcode:val('pc').toUpperCase(),
+    attending:Number(one('attending')),acres:one('acres'),enterprise:many('enterprise'),sales:many('sales'),site:many('site'),
+    funding:one('funding'),heard:val('heard'),needs:val('needs'),marketing:$('#mkt').checked};
+  CHECKS.forEach(c=>v[c.key]=document.querySelector(`input[name=ck-${c.key}]:checked`).value);
+  if($('#website').value||Date.now()-loadedAt<4000){$('#f').reset();sel={};renderChips();pg=0;showPg();return}
+  const dup=[...rows.values()].find(r=>r.email===v.email&&r.status!=='cancelled');
+  if(dup)return err(`This email is already ${dup.status==='waitlist'?'on the waiting list for':'booked on'} ${long(dup.date)}. Use the manage link in your email to change it.`);
+  $('#go').disabled=true;err('');
+  const now=new Date().toISOString();
+  const r={id:rid(),...v,date:chosen,status:'confirmed',created:now,updated:now,log:[`Booked ${chosen}`]};
+  try{
+    let ok=!wlDates.length&&left(chosen)>0&&await claim(chosen,()=>save(r));
+    if(!ok){r.status='waitlist';r.dates=wlDates.length?[...wlDates]:[chosen];r.date=r.dates[0];r.log=[`Joined waiting list for ${r.dates.join(', ')}`];await save(r)}
+    {$('#f').reset();sel={};renderChips();CHECKS.forEach(c=>$('#h-'+c.key).hidden=true);chosen=null;wlDates=[];pg=0;showPg();renderDates();showMail(r.status==='waitlist'?'waitlist':'confirm',r,r.status==='waitlist'?[]:CHECKS.filter(c=>c.auto!==false&&r[c.key]===c.sendOn).map(c=>c.key));}
+  }catch(x){err('Could not save your booking just now. Please try again in a moment.')}
+  $('#go').disabled=false;
+});
+
+/* ---------- emails ---------- */
+function mail(type,r){
+  const link=`#m-${r.id}`;
+  const first=esc(r.name.split(' ')[0]);
+  const box=`<div class="mbox"><b>${esc(long(r.date))}</b><br>${esc(TIME)}<br><b>${esc(CFG.venue)}</b><br>what3words: ${CFG.w3w?esc(CFG.w3w):'<span style="background:#fff3c4">[add what3words]</span>'}<br>${CFG.directions?esc(CFG.directions)+'<br>':''}${r.attending?esc(r.attending)+(r.attending>1?' people':' person')+' attending<br>':''}Booking ref: ${esc(r.id.toUpperCase())}</div>`;
+  const bio=`<p class="mbio"><b>Biosecurity:</b> ${esc(CFG.biosecurity)}</p><p class="mbio"><b>Working farm:</b> ${esc(CFG.safety)}</p>`;
+  const cal=`<p style="font-size:13px;color:#555">A calendar invite (.ics) is attached so you can add the day to your diary.</p>`;
+  const btns=`<div class="mbtns"><a href="${link}">Reschedule</a><a class="alt" href="${link}">Cancel booking</a></div>`;
+  const T={
+    confirm:{s:`Your Discovery Day place is confirmed: ${short(r.date)}`,b:`<p>Hi ${first},</p><p>Thanks for booking. Your place on a ZMMC Discovery Day is confirmed.</p>${box}<p>On the day you'll see the on-farm processing container working, walk the chicken tractors and have time to ask the founders anything about running a franchise.</p>${r.nda==='yes'?'<p>Thanks for agreeing to sign our NDA. We will send it to you separately to sign before the day, so we can take you through the franchise figures.</p>':''}${bio}${cal}<p>Plans change. If you can no longer make it, please use the buttons below so we can offer your place to another farm.</p>${btns}`},
+    resched:{s:`Discovery Day moved to ${short(r.date)}`,b:`<p>Hi ${first},</p><p>No problem, we've moved your booking. Here are your new details.</p>${box}${bio}${cal}${btns}`},
+    waitlist:{s:`You're on the Discovery Day waiting list`,b:`<p>Hi ${first},</p><p>Thanks for your interest. ${wdates(r).length>1?`Those dates are fully booked, so we've added you to the waiting list for ${esc(listDates(r))}. Places are offered first come, first served, and you'll get the first of these dates where one opens up.`:`${esc(long(r.date))} is fully booked, so we've added you to the waiting list.`}</p><p>If a place opens up we'll email you and hold it for ${hrs} while you accept. If you'd rather pick a date with space, or leave the list, use the buttons below.</p><div class="mbtns"><a href="${link}">Change date</a><a class="alt" href="${link}">Leave waiting list</a></div>`},
+    promoted:{s:`A Discovery Day place is available: please accept within ${hrs}`,b:`<p>Hi ${first},</p><p>Good news. A place has come free and we're holding it for you.</p>${box}<p><b>Please accept by ${esc(stamp(r.offerExpires))}.</b> If we don't hear from you within ${hrs}, the place will go to the next farm on the waiting list${wdates({...r,status:'waitlist'}).filter(d=>d!==r.date).length?" and you'll stay on the waiting list for your other dates":''}.</p><div class="mbtns"><a href="${link}">Accept my place</a><a class="alt" href="${link}">Decline</a></div>`},
+    cancel:{s:'Discovery Day booking cancelled',b:`<p>Hi ${first},</p><p>Your booking for ${esc(long(r.date))} has been cancelled and your place released.</p><p>If you'd like to come along on another Saturday, you can book again at any time.</p><div class="mbtns"><a href="#book">Book another date</a></div>`}
+  };
+  CHECKS.forEach(c=>{T[c.key]={s:c.subject,b:`<p>Hi ${first},</p><p>${esc(c.body)}</p>${c.url?`<div class="mbtns"><a href="${esc(c.url)}">${esc(c.button)}</a></div>`:'<p style="font-size:13px;color:#555">Attachment: ZMMC Franchise Prospectus 2027.pdf</p>'}<p>${r.status==='waitlist'?'':`See you on ${esc(long(r.date))}.`}</p>`}});
+  const t=T[type];
+  return {subject:t.s,html:wrap(r,t)};
+}
+function wrap(r,T){
+  return `<div class="mailcard"><div class="mhead"><span>From: <b>${esc(CFG.from)}</b></span><span>To: <b>${esc(r.email)}</b></span><span>Subject: <b>${esc(T.s)}</b></span></div><div class="mbody"><div class="mbrand"><img src="assets/lockup.png" alt="The Zero Miles Meat Company" style="height:46px;width:auto;display:block"></div><div class="mtext">${T.b}<p>Best wishes,<br>Harry and Maciej<br>The Zero Miles Meat Company</p></div><div class="mfoot">Questions? Reply to this email or contact ${esc(CFG.reply)}.</div></div></div>`;
+}
+function showMail(type,r,extra=[],promoted=[]){
+  lastMail={type,r};
+  const list=[type,...extra].map(t=>mail(t,r));
+  const el=$('#mail');el.hidden=false;
+  const calOk=downloads&&['confirm','resched'].includes(type);
+  el.innerHTML=`<h2>${list.length>1?list.length+' emails sent':'Email sent'} to the farmer</h2><p class="small">Preview of what the farmer receives. Click the buttons in the email to try the manage flow.</p>${calOk?`<p><button class="ghost" id="ics">Add to my calendar</button></p>`:''}${list.map(m=>`<div style="margin-bottom:18px">${m.html}</div>`).join('')}${promoted.map(p=>`<h2>Place offered from the waiting list</h2><p class="small">${esc(p.name)} was next on the waiting list. The place is held for them for ${hrs}.</p><div style="margin-bottom:18px">${mail('promoted',p).html}</div>`).join('')}`;
+  if(calOk)$('#ics').onclick=async()=>{try{await downloads.save({filename:'zmmc-discovery-day.ics',data:ics(r)})}catch(x){}};
+  el.scrollIntoView({behavior:'smooth',block:'start'});
+}
+function ics(r){
+  const d=r.date.replace(/-/g,''),t=x=>x.replace(':','')+'00';
+  return ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//ZMMC//Discovery Day//EN','BEGIN:VEVENT',`UID:${r.id}@thezeromilesmeatcompany.co.uk`,
+    `DTSTAMP:${new Date().toISOString().replace(/[-:]/g,'').slice(0,15)}Z`,`DTSTART:${d}T${t(CFG.start)}`,`DTEND:${d}T${t(CFG.end)}`,
+    'SUMMARY:ZMMC Discovery Day',`LOCATION:${CFG.venue}`,`DESCRIPTION:Booking ref ${r.id.toUpperCase()}. ${CFG.w3w?'what3words '+CFG.w3w+'. ':''}Wear footwear suitable for foot dipping.`,'END:VEVENT','END:VCALENDAR'].join('\r\n');
+}
+
+/* ---------- manage page ---------- */
+function renderManage(){
+  const p=$('#mpanel');const r=rows.get(mgId);
+  if(!r){p.innerHTML=loaded?`<h2>Booking not found</h2><p>This link may be out of date. <a href="#book">Book a Discovery Day</a>.</p>`:`<p>Loading your booking…</p>`;return}
+  const of=r.status==='offered',active=r.status==='confirmed'||r.status==='waitlist',wl=r.status==='waitlist';
+  const pos=wl?wdates(r).map(d=>short(d)+': '+(waiting(d).findIndex(x=>x.id===r.id)+1)).join(', '):'';
+  const alts=DATES.filter(d=>d!==r.date&&open(d)&&left(d)>0);
+  p.innerHTML=`<div class="step">Manage your booking</div><h2>${esc(r.name)}</h2>
+  <span class="status ${stCls(r.status)}">${stName(r.status)}</span>${wl?`<p class="small">Your place in the queue: ${esc(pos)}</p>`:''}
+  ${of?`<div class="offer"><h3>A place is waiting for you</h3><p>Please accept by <b>${esc(stamp(r.offerExpires))}</b>, or it will be offered to the next farm.</p><div class="mbtns"><button id="acc">Accept my place</button><button class="ghost" id="dec">Decline</button></div></div>`:''}
+  <dl class="facts"><dt>${wl?'Waiting for':'Date'}</dt><dd>${esc(wl?listDates(r):long(r.date))}</dd><dt>Time</dt><dd>${esc(TIME)}</dd><dt>Email</dt><dd>${esc(r.email)}</dd><dt>Reference</dt><dd>${esc(r.id.toUpperCase())}</dd></dl>
+  ${active?`<h3>Move to another Saturday</h3>${alts.length?`<div class="alts">${alts.map(d=>`<button data-mv="${d}"><span>${esc(long(d))}</span><span class="small">${left(d)} left</span></button>`).join('')}</div>`:`<p class="small">No other dates have space right now.</p>`}
+  ${confirmCancel?`<div class="confirm"><p><b>Cancel your place on ${esc(long(r.date))}?</b> ${wl?'You will be taken off the waiting list.':'Your place will be offered to the next farm on the waiting list.'}</p><div class="mbtns"><button class="danger" id="yes">Yes, cancel</button><button class="ghost" id="no">Keep my place</button></div></div>`:`<button class="ghost" id="cx">Cancel my booking</button>`}`
+  :of?'':`<p>This booking is cancelled. <a href="#book">Book another date</a>.</p>`}
+  <div class="err" id="merr" role="alert"></div>`;
+}
+$('#mpanel').addEventListener('click',async e=>{
+  const r=rows.get(mgId);if(!r)return;const t=e.target.closest('button');if(!t)return;
+  if(t.id==='acc'){t.disabled=true;
+    if(!await lockFarmer(r.id)){$('#merr').textContent='Please try again in a moment.';t.disabled=false;return}
+    const cur=await freshRow(r.id);
+    if(!cur||cur.status!=='offered'||new Date(cur.offerExpires)<=new Date()){$('#merr').textContent='Sorry, this offer has expired.';renderManage();return}
+    const n={...cur,status:'confirmed',dates:[cur.date],offerExpires:null,updated:new Date().toISOString(),log:[...(cur.log||[]),'Accepted offered place']};
+    await save(n);showMail('confirm',n,CHECKS.filter(c=>c.auto!==false&&n[c.key]===c.sendOn).map(c=>c.key));return}
+  if(t.id==='dec'){t.disabled=true;const res=await releaseOffer(r.id,'declined');renderManage();if(res)showMail(res.n.status==='waitlist'?'waitlist':'cancel',res.n,[],res.next);return}
+  if(t.id==='cx'){confirmCancel=true;renderManage();return}
+  if(t.id==='no'){confirmCancel=false;renderManage();return}
+  if(t.id==='yes'){t.disabled=true;const was=r.status;const n={...r,status:'cancelled',updated:new Date().toISOString(),log:[...(r.log||[]),'Cancelled']};confirmCancel=false;await save(n);const pr=['confirmed','offered'].includes(was)?await promote(r.date):[];showMail('cancel',n,[],pr);return}
+  if(t.dataset.mv){const d=t.dataset.mv;t.disabled=true;
+    const n={...r,date:d,dates:[d],status:'confirmed',updated:new Date().toISOString(),log:[...(r.log||[]),`Moved ${r.date} to ${d}`]};
+    try{const ok=await claim(d,()=>save(n));if(!ok){$('#merr').textContent='That date has just filled. Please pick another.';renderManage()}else{const pr=['confirmed','offered'].includes(r.status)?await promote(r.date):[];showMail('resched',n,[],pr)}}
+    catch(x){$('#merr').textContent='Could not move your booking just now. Please try again.'}}
+});
+
+/* ---------- admin ---------- */
+$('#fd').innerHTML='<option value="">All dates</option>'+DATES.map(d=>`<option value="${d}">${esc(short(d))}</option>`).join('');
+const ndaTxt=r=>r.nda!=='yes'?'No':r.ndaSent?'Yes, sent '+stamp(r.ndaSent):'Yes, to send';
+const ck=(c,v,r)=>c.key==='nda'&&r?ndaTxt(r):v?(v==='yes'?'Yes':'No')+(v===c.sendOn&&c.auto!==false?' (email sent)':''):'';
+const FIELDS=[['Ref',r=>r.id.toUpperCase()],['Name',r=>r.name],['Email',r=>r.email],['Phone',r=>r.phone||''],['Farm',r=>r.farm||''],['Location',r=>r.location],['Postcode',r=>r.postcode],
+  ['People attending',r=>r.attending||''],['Land',r=>r.acres||''],['Farms now',r=>r.enterprise||''],['Sells via',r=>r.sales||''],['On site',r=>r.site||''],['Funding',r=>r.funding],['Heard via',r=>r.heard||''],
+  ...CHECKS.map(c=>[c.col,r=>ck(c,r[c.key],r)]),['Needs',r=>r.needs||''],['Marketing opt-in',r=>r.marketing?'Yes':'No'],['Discovery day',r=>listDates(r)],['Status',r=>stName(r.status)],['Offer expires',r=>r.status==='offered'?stamp(r.offerExpires):''],['Latest update',r=>(r.log||[]).slice(-1)[0]||''],['Last waiting list email',r=>stamp(r.lastEmailed)],['Booked at',r=>stamp(r.created)],['Last change',r=>stamp(r.updated)]];
+const COLS=FIELDS.map(f=>f[0]);
+const rowVals=r=>FIELDS.map(f=>String(f[1](r)));
+function filtered(){
+  const q=$('#q').value.trim().toLowerCase(),fd=$('#fd').value,fs=$('#fs').value;
+  return [...rows.values()].filter(r=>(!fd||(r.status==='waitlist'?wdates(r).includes(fd):r.date===fd))&&(!fs||r.status===fs)&&(!q||[r.name,r.email,r.location,r.postcode,r.farm].join(' ').toLowerCase().includes(q))).sort((a,b)=>a.date.localeCompare(b.date)||a.created.localeCompare(b.created));
+}
+function renderAdmin(){
+  $('#sum').innerHTML=DATES.map(d=>{const n=taken(d),ppl=[...rows.values()].filter(r=>r.date===d&&r.status==='confirmed').reduce((a,r)=>a+(r.attending||1),0);return `<div class="tile"><h3>${esc(short(d))}</h3><div class="n">${n}<span class="small" style="color:#c9c1aa"> / ${CFG.max} farms</span></div><div class="bar"><i style="width:${n/CFG.max*100}%"></i></div><div class="small" style="color:#c9c1aa;margin-top:6px">${ppl} people${waiting(d).length?`, ${waiting(d).length} waiting`:''}</div></div>`}).join('');
+  const list=filtered();
+  $('#tb').innerHTML=list.length?list.map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(r.phone)}</td><td>${esc(r.location)}</td><td>${esc(r.attending)}</td><td>${esc(r.acres)}</td><td>${esc(r.funding)}</td><td>${esc(wdates(r).map(short).join(', '))}</td><td><span class="status ${stCls(r.status)}">${esc(stName(r.status))}</span>${r.status==='offered'?`<br><span class="small">until ${esc(stamp(r.offerExpires))}</span>${CFG.testButton?` <button class="ghost test" data-exp="${esc(r.id)}">Expire now</button>`:''}`:''}</td><td><button class="ghost" data-view="${esc(r.id)}">View</button> ${r.status!=='cancelled'?`<button class="ghost" data-ac="${esc(r.id)}">Cancel</button>`:''}</td></tr>`).join('')
+    :`<tr><td colspan="9" class="empty">${loaded?'No bookings yet. Make a test booking on the Booking page.':'Loading bookings…'}</td></tr>`;
+  if(detId)showDet(detId);
+  if(!$('#ndap').hidden)ndaRender();
+  if(!$('#wlp').hidden&&document.activeElement?.closest?.('#wlp')==null)wlRender();
+}
+let detId=null;
+const WL_SUBJECT='An update on your Discovery Day waiting list place';
+const WL_BODY=`Hi {first},
+
+Thanks for your patience on the waiting list for {date}. Places are still available on these Saturdays:
+
+{open_dates}
+
+If one of these suits you, use the button below to move across. Otherwise we'll keep your place on the waiting list and email you if a place opens up.`;
+$('#wls').value=WL_SUBJECT;$('#wlb').value=WL_BODY;
+const wlList=()=>{const d=$('#wld').value;return [...rows.values()].filter(r=>r.status==='waitlist'&&(!d||wdates(r).includes(d))).sort((a,b)=>a.created.localeCompare(b.created))};
+const fill=(t,r)=>t.replace(/\{first\}/g,r.name.split(' ')[0]).replace(/\{date\}/g,listDates(r)).replace(/\{open_dates\}/g,DATES.filter(d=>open(d)&&left(d)>0).map(d=>'- '+long(d)+' ('+left(d)+' left)').join('\n')||'(no dates have space at the moment)');
+function wlRender(){
+  const cur=$('#wld').value;
+  $('#wld').innerHTML='<option value="">Everyone on a waiting list</option>'+DATES.filter(d=>waiting(d).length).map(d=>`<option value="${d}">${esc(short(d))} (${waiting(d).length} waiting)</option>`).join('');
+  $('#wld').value=[...$('#wld').options].some(o=>o.value===cur)?cur:'';
+  const list=wlList();
+  $('#wlc').textContent=list.length?`Will send to ${list.length} farmer${list.length>1?'s':''}: ${list.map(r=>r.name).join(', ')}.`:'Nobody is on a waiting list right now.';
+  $('#wlgo').disabled=!list.length;
+  const r=list[0];
+  $('#wlprev').innerHTML=r?`<p class="small">Preview for ${esc(r.name)}</p>`+wrap(r,{s:fill($('#wls').value,r),b:fill($('#wlb').value,r).split(/\n{2,}/).map(par=>`<p>${esc(par).replace(/\n/g,'<br>')}</p>`).join('')+`<div class="mbtns"><a href="#m-${esc(r.id)}">Change date</a><a class="alt" href="#m-${esc(r.id)}">Leave waiting list</a></div>`}):'';
+}
+const ndaList=()=>[...rows.values()].filter(r=>r.nda==='yes'&&!r.ndaSent&&(r.status==='confirmed'||r.status==='offered')).sort((a,b)=>a.date.localeCompare(b.date)||a.created.localeCompare(b.created));
+const ndaCSV=()=>[['Disclosee name','Disclosee email','Discloser name','Discloser email'],...ndaList().map(r=>[r.name,r.email,CFG.ndaDiscloser.name,CFG.ndaDiscloser.email])].map(r=>r.map(csvCell).join(',')).join('\n')+'\n';
+function ndaRender(){const l=ndaList();$('#ndac').textContent=l.length?`${l.length} to send: ${l.map(r=>r.name+' ('+short(r.date)+')').join(', ')}.`:'No NDAs waiting to be sent.';['#ndadl','#ndacopy','#ndamark'].forEach(id=>$(id).disabled=!l.length)}
+$('#ndabtn').addEventListener('click',()=>{$('#ndap').hidden=false;ndaRender();$('#ndap').scrollIntoView({behavior:'smooth',block:'start'})});
+$('#ndax').addEventListener('click',()=>{$('#ndap').hidden=true});
+$('#ndadl').addEventListener('click',async()=>{const data=ndaCSV();try{if(!downloads)throw 0;await downloads.save({filename:'The Zero Miles Meat Company Non-Disclosure Agreement.csv',data});$('#anote').textContent='NDA CSV saved. Mark them as sent once you have sent the NDAs.'}catch(x){try{await navigator.clipboard.writeText(data);$('#anote').textContent='Download not available here, so the NDA CSV has been copied instead.'}catch(y){$('#anote').textContent='Could not download or copy here.'}}});
+$('#ndacopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(ndaCSV());$('#anote').textContent='NDA CSV copied.'}catch(x){$('#anote').textContent='Copy was blocked by the browser.'}});
+$('#ndamark').addEventListener('click',async()=>{const l=ndaList();if(!l.length)return;$('#ndamark').disabled=true;const now=new Date().toISOString();
+  try{for(const r of l)await save({...r,ndaSent:now,log:[...(r.log||[]),'NDA marked as sent']});$('#anote').textContent=`${l.length} NDA${l.length>1?'s':''} marked as sent.`;ndaRender()}catch(x){$('#anote').textContent='Could not mark as sent. Please try again.'}});
+$('#wlbtn').addEventListener('click',()=>{$('#wlp').hidden=false;wlRender();$('#wlp').scrollIntoView({behavior:'smooth',block:'start'})});
+$('#wlx').addEventListener('click',()=>{$('#wlp').hidden=true});
+['#wld','#wls','#wlb'].forEach(id=>$(id).addEventListener('input',wlRender));
+$('#wlgo').addEventListener('click',async()=>{
+  const list=wlList();if(!list.length)return;$('#wlgo').disabled=true;const now=new Date().toISOString();
+  try{for(const r of list)await save({...r,lastEmailed:now,log:[...(r.log||[]),'Waiting list email: '+fill($('#wls').value,r)]});
+    $('#anote').textContent=`Waiting list email sent to ${list.length} farmer${list.length>1?'s':''}.`;$('#wlp').hidden=true}
+  catch(x){$('#anote').textContent='Could not record the send. Please try again.'}
+  $('#wlgo').disabled=false;
+});
+function showDet(id){const r=rows.get(id),el=$('#det');if(!r){el.hidden=true;return}detId=id;el.hidden=false;
+  el.innerHTML=`<h3>${esc(r.name)}</h3><dl>${FIELDS.map(([k,f])=>`<dt>${esc(k)}</dt><dd>${esc(f(r))}</dd>`).join('')}</dl>`}
+$('#tb').addEventListener('click',async e=>{const x=e.target.closest('[data-exp]');if(!x)return;const r=rows.get(x.dataset.exp);if(!r)return;x.disabled=true;
+  await save({...r,offerExpires:new Date(Date.now()-1000).toISOString()});await sweep()});
+$('#tb').addEventListener('click',e=>{const b=e.target.closest('[data-view]');if(b){showDet(b.dataset.view);$('#det').scrollIntoView({behavior:'smooth',block:'nearest'})}});
+['#q','#fd','#fs'].forEach(s=>$(s).addEventListener('input',renderAdmin));
+$('#tb').addEventListener('click',async e=>{const b=e.target.closest('[data-ac]');if(!b)return;const r=rows.get(b.dataset.ac);if(!r)return;b.disabled=true;await save({...r,status:'cancelled',updated:new Date().toISOString(),log:[...(r.log||[]),'Cancelled by admin']});const pr=['confirmed','offered'].includes(r.status)?await promote(r.date):[];$('#anote').textContent=`Cancelled ${r.name}. A cancellation email would go out.`+(pr.length?` ${pr.map(p=>p.name).join(', ')} offered the place (${hrs} to accept).`:'')});
+const csvCell=v=>/[",\n]/.test(v)?'"'+String(v).replace(/"/g,'""')+'"':String(v);
+const toCSV=()=>[COLS,...filtered().map(rowVals)].map(r=>r.map(csvCell).join(',')).join('\n');
+$('#csv').addEventListener('click',async()=>{
+  const data=toCSV();
+  try{if(!downloads)throw 0;await downloads.save({filename:'discovery-day-bookings.csv',data});$('#anote').textContent='CSV saved.'}
+  catch(x){try{await navigator.clipboard.writeText(data);$('#anote').textContent='Download not available here, so the CSV has been copied to your clipboard instead.'}catch(y){$('#anote').textContent='Could not download or copy here.'}}
+});
+$('#copy').addEventListener('click',async()=>{const t=[COLS,...filtered().map(rowVals)].map(r=>r.join('\t')).join('\n');try{await navigator.clipboard.writeText(t);$('#anote').textContent='Copied. Paste straight into Google Sheets or Excel.'}catch(x){$('#anote').textContent='Copy was blocked by the browser.'}});
+
+/* ---------- routing ---------- */
+function route(){
+  const h=location.hash.slice(1);
+  if(h.startsWith('m-')){view='manage';mgId=h.slice(2);confirmCancel=false}else view=h==='admin'?'admin':'book';
+  $('#v-book').hidden=view!=='book';$('#v-manage').hidden=view!=='manage';$('#v-admin').hidden=view!=='admin';
+  $('#nb').toggleAttribute('aria-current',view==='book');$('#na').toggleAttribute('aria-current',view==='admin');
+  $('#htitle').textContent=view==='admin'?'Discovery Day bookings':view==='manage'?'Your Discovery Day':'See a working hub before you commit.';
+  $('#hsub').hidden=view!=='book';$('#hpills').hidden=view!=='book';$('#hcta').hidden=view!=='book';$('#hlabel').hidden=view!=='book';$('#hero').classList.toggle('slim',view!=='book');$('#hvid').hidden=view!=='book';
+  $('#mail').hidden=view==='admin'||!lastMail;
+  renderAll();
+}
+function renderAll(){renderDates();if(view==='manage')renderManage();if(view==='admin')renderAdmin()}
+addEventListener('hashchange',route);
+route();
+
+/* ---------- store ---------- */
+const memMode=()=>{loaded=true;setTimeout(sweep,500);$('#mode').textContent='Demo mode: bookings are kept only while this page is open.';renderAll()};
+const t0=setTimeout(()=>{if(!loaded)$('#mode').textContent='Booking store is slow to answer. Places shown may be out of date.'},10000);
+(async()=>{
+  try{downloads=await claude.use('downloads')}catch(x){}
+  try{db=await claude.use('db')}catch(x){db=null}
+  if(!db){clearTimeout(t0);memMode();return}
+  db.collection('bookings').onSnapshot(s=>{
+    rows=new Map(s.docs.map(d=>[d.id,d.data()]));
+    if(!s.metadata.fromCache){setTimeout(sweep,500);loaded=true;clearTimeout(t0);$('#mode').textContent='Live: bookings are saved and shared, so places update for everyone.'}
+    renderAll();
+  },e=>{clearTimeout(t0);db=null;memMode()});
+})();
+}
+</script>
+</body>
+</html>
