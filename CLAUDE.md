@@ -108,7 +108,8 @@ values.
 ### 5.1 Neon
 
 **In code**
-- `src/db/client.ts`: Drizzle with the `@neondatabase/serverless` driver using `DATABASE_URL`.
+- `src/db/client.ts`: Drizzle over node-postgres (`pg`) by default, or the `@neondatabase/serverless` HTTPS driver with `DATABASE_DRIVER=http`, using `DATABASE_URL`.
+- In production the app connects as the restricted `zmmc_app` login, not the owner. Run `npm run db:app-role` after every migration, and add any table new code deletes from to `DELETABLE` in `src/db/app-role.ts` (see `docs/deploy.md` section 6).
 - `drizzle.config.ts`: points at `DATABASE_URL_UNPOOLED`, schema in `src/db/schema/`, migrations in `drizzle/`.
 - npm scripts: `db:generate`, `db:migrate`, `db:studio`, `db:seed`.
 - Migrations are SQL files committed to the repo. Never use `drizzle-kit push` against staging or production.

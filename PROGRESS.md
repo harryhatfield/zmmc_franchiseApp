@@ -34,6 +34,8 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
 
 ## Decided
 
+- **Security** (16/12/2026, after a review of database access): production runs as the restricted `zmmc_app` database login (see `docs/deploy.md` section 6), and sign in links (3 per address, 10 per visitor, per 15 minutes), bookings (5 per address, 20 per visitor, per hour) and manage page actions (30 per visitor per 15 minutes) are rate limited. Still open from the review: Turnstile keys for the booking site, storing manage tokens hashed, dropping `version` from `/api/health`, role checks inside the Discovery Day admin functions.
+
 - **Releases** (16/12/2026): changes go straight to production. Pull requests go into `main`; `staging` is for larger changes Harry wants to try first.
 
 - **Sign in links** (16/12/2026): the email links to `/login/confirm`, a page with a Sign in button, not straight to the Auth.js callback. The token is used only when the button is pressed (`/api/sign-in`, which checks the request came from our own page), so email scanners cannot use it up, and the emailed address shows no token or email address.

@@ -110,6 +110,31 @@ DATABASE_URL_UNPOOLED="<neon direct url>" \
 ```
 
 Where port 5432 is blocked, add `DATABASE_DRIVER=http` to either command to go over HTTPS.
+
+### The app's own database login
+
+Production does not run as the database owner. The app connects as `zmmc_app`, which can read,
+add and change rows but cannot create, alter or drop tables, can delete only from the tables
+listed in `src/db/app-role.ts`, can only mark food safety records as corrected (never rewrite or
+delete them), and can only read and add to `audit_log`.
+
+- `DATABASE_URL` in Hostinger is the `zmmc_app` **pooled** connection string.
+- `DATABASE_URL_UNPOOLED` stays the **owner's** direct connection string: migrations and the
+  scripts below use it. The running app never uses it.
+
+After every migration, refresh the grants with the owner's strings:
+
+```bash
+DATABASE_URL="<owner pooled url>" DATABASE_URL_UNPOOLED="<owner direct url>" npm run db:app-role
+```
+
+New tables get read, add and change rights automatically. If new code deletes rows from a table,
+add it to `DELETABLE` in `src/db/app-role.ts` and re-run. The first run on a branch (or
+`--rotate` to change the password) needs `--out <private file>`: the new `zmmc_app` connection
+string is written there, never printed, for pasting into Hostinger as `DATABASE_URL`.
+
+Production (Neon `main`) uses `zmmc_app` since 16/12/2026. Staging and dev can follow the same
+steps when they next need it.
 Never run `drizzle-kit push` against staging or production.
 
 ## 7. Check
