@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { Anton } from "next/font/google";
-import Link from "next/link";
 import { DISCOVERY } from "@/lib/discovery";
 import { bookBase } from "@/server/discovery/urls";
 import "./book.css";
@@ -20,10 +19,10 @@ export default async function BookLayout({ children }: Readonly<{ children: Reac
     <div className={`dd ${anton.variable}`}>
       <header>
         <div className="wrap top">
-          <Link href={base || "/"} aria-label="Discovery Days home">
+          <a href={DISCOVERY.websiteUrl} aria-label="The Zero Miles Meat Company website">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/discovery/lockup.png" alt="The Zero Miles Meat Company" width={120} height={46} />
-          </Link>
+          </a>
           <a className="cta" href={base ? `${base}#choose` : "/#choose"}>
             Book a place
           </a>
@@ -32,7 +31,7 @@ export default async function BookLayout({ children }: Readonly<{ children: Reac
       {children}
       <footer>
         <div className="wrap">
-          <span>The Zero Miles Meat Company</span>
+          <a href={DISCOVERY.websiteUrl}>The Zero Miles Meat Company</a>
           <span>
             <a href={DISCOVERY.privacyUrl}>Privacy notice</a> · <a href={`mailto:${DISCOVERY.contact}`}>{DISCOVERY.contact}</a>
           </span>
