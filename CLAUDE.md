@@ -57,7 +57,7 @@ Do not swap any of these without asking.
 | Staging | https://staging.zmmc.co.uk | `staging` | `staging` |
 | Local | http://localhost:3000 | any | `dev` |
 
-Work happens on feature branches, merged to `staging`, tested, then merged to `main`.
+Work happens on feature branches. Since 16/12/2026 (Harry) changes go straight to production: open pull requests into `main`. `staging` is kept for larger changes Harry wants to try first.
 In the growing season, nothing deploys to production Monday to Wednesday:
 Tuesday is slaughter day and Wednesday is delivery day.
 
@@ -237,7 +237,7 @@ admin settings, default 7%).
 ## 9. Working rules for Claude Code
 
 - Never commit secrets. If one is committed by mistake, stop and tell Harry so the key can be rotated.
-- Small, reviewable commits with clear messages. Open pull requests into `staging`.
+- Small, reviewable commits with clear messages. Open pull requests into `main` (see section 3).
 - Every server action validates input with Zod and checks role and `farm_id`.
 - Write a Vitest test for every permission rule in section 6.
 - Keep `README.md` current: local setup, scripts, how to deploy.
