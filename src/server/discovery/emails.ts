@@ -49,7 +49,7 @@ const farmNotes = { biosecurity: DISCOVERY.biosecurity, workingFarm: DISCOVERY.w
 export function composeEmail(effect: EmailEffect, ctx: Context): ComposedEmail | null {
   const { booking: b, day } = ctx;
   const manage = manageUrl(b.manageToken);
-  const base = { logoUrl: assetUrl("/discovery/lockup.png"), first: firstName(b.fullName), contact: DISCOVERY.contact };
+  const base = { logoUrl: assetUrl("/discovery/lockup.png"), first: firstName(b.fullName), contact: DISCOVERY.contact, privacyUrl: DISCOVERY.privacyUrl };
   const placeButtons: DiscoveryButton[] = [
     { label: "Reschedule", href: manage },
     { label: "Cancel booking", href: manage, alt: true },
@@ -343,6 +343,7 @@ export function composeWaitlistEmail(subject: string, body: string, r: WaitlistR
       logoUrl: assetUrl("/discovery/lockup.png"),
       first: firstName(r.fullName),
       contact: DISCOVERY.contact,
+      privacyUrl: DISCOVERY.privacyUrl,
       intro: paragraphs,
       buttons: [
         { label: "Change date", href: manage },

@@ -1,4 +1,4 @@
-import { Body, Container, Head, Html, Img, Preview, Section, Text } from "@react-email/components";
+import { Body, Container, Head, Html, Img, Link, Preview, Section, Text } from "@react-email/components";
 import { Fragment, type ReactNode } from "react";
 
 /** Discovery Day emails (handoff/discovery-days/docs/EMAILS.md): gold lockup on teal, gold buttons. */
@@ -26,6 +26,8 @@ export type DiscoveryEmailProps = {
   /** Paragraphs after the buttons. */
   after?: string[];
   contact: string;
+  /** The privacy notice on the main website, linked in the footer. */
+  privacyUrl?: string;
 };
 
 function Para({ value }: { value: string | { strong: string } }) {
@@ -69,7 +71,7 @@ function Button({ b }: { b: DiscoveryButton }) {
 }
 
 export default function DiscoveryDayEmail(props: DiscoveryEmailProps) {
-  const { preview, logoUrl, first, intro, details, body, farmNotes, beforeButtons, buttons, after, contact } = props;
+  const { preview, logoUrl, first, intro, details, body, farmNotes, beforeButtons, buttons, after, contact, privacyUrl } = props;
   return (
     <Html lang="en-GB">
       <Head />
@@ -122,7 +124,19 @@ export default function DiscoveryDayEmail(props: DiscoveryEmailProps) {
             </Text>
           </Section>
           <Section style={{ borderTop: `1px solid ${c.line}`, padding: "14px 24px" }}>
-            <Text style={{ margin: 0, fontSize: 12, lineHeight: "18px", color: c.muted }}>Questions? Reply to this email or contact {contact}.</Text>
+            <Text style={{ margin: 0, fontSize: 12, lineHeight: "18px", color: c.muted }}>
+              Questions? Reply to this email or contact {contact}.
+              {privacyUrl ? (
+                <>
+                  {" "}
+                  Read our{" "}
+                  <Link href={privacyUrl} style={{ color: c.muted, textDecoration: "underline" }}>
+                    privacy notice
+                  </Link>
+                  .
+                </>
+              ) : null}
+            </Text>
           </Section>
         </Container>
       </Body>
