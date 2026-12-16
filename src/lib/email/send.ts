@@ -9,6 +9,9 @@ export type SendEmailInput = {
   subject: string;
   react: ReactElement;
   replyTo?: string;
+  /** Defaults to EMAIL_FROM. Discovery Days send from their own address. */
+  from?: string;
+  attachments?: { filename: string; content: Buffer; contentType?: string }[];
 };
 
 export type SendEmailResult = { id: string | null; logged: boolean };
@@ -26,19 +29,20 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
   if (!config.RESEND_API_KEY) {
     // Development without a key: log instead of sending. env.ts requires a key elsewhere.
     console.info(
-      `\n[email] (not sent, RESEND_API_KEY unset)\nTo: ${[input.to].flat().join(", ")}\nSubject: ${input.subject}\n\n${text}\n`,
+      `\n[email] (not sent, RESEND_API_KEY unset)\nTo: ${[input.to].flat().join(", ")}\nSubject: ${input.subject}\n${(input.attachments ?? []).map((a) => `Attachment: ${a.filename}\n`).join("")}\n${text}\n`,
     );
     return { id: null, logged: true };
   }
 
   client ??= new Resend(config.RESEND_API_KEY);
   const { data, error } = await client.emails.send({
-    from: config.EMAIL_FROM,
+    from: input.from ?? config.EMAIL_FROM,
     to: input.to,
     replyTo: input.replyTo ?? config.EMAIL_REPLY_TO,
     subject: input.subject,
     html,
     text,
+    attachments: input.attachments,
   });
   if (error) throw new Error(`Resend failed to send "${input.subject}": ${error.name}: ${error.message}`);
   return { id: data?.id ?? null, logged: false };
