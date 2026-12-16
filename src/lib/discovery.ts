@@ -14,6 +14,8 @@ export const DISCOVERY = {
   /** For farmers who are curious but not ready to book. */
   visits: "harry@thezeromilesmeatcompany.co.uk",
   webinarUrl: "https://thezeromilesmeatcompany.co.uk/regenerative-farming/",
+  /** The main website. Links that leave the booking site go here, never to the zmmc.co.uk app. */
+  websiteUrl: "https://thezeromilesmeatcompany.co.uk/",
   privacyUrl: "https://thezeromilesmeatcompany.co.uk/privacy.html",
   /** The same download link as the website's prospectus email (Resend template zmmc-prospectus-1-download). */
   prospectusUrl: "https://drive.google.com/uc?export=download&id=1e81FYGSswzp9MgOP-No9BzQmFkZnVSsK",
