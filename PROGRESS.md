@@ -29,7 +29,7 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
 - Library files: upload the operations manual, HACCP documents and rearing policy in admin > Library (placeholders until then).
 - Discovery Days (see the Discovery Days entry below):
   - Read the new email copy not in the handoff (`discovery-day-emails.pdf` from the PR conversation shows every email): the 14, 7 and 1 day reminders, "you've left the waiting list" and "the waiting list has closed".
-  - Still from the handoff: parking and arrival notes for Hampton Estate (enter them in admin > Discovery Days > Dates), the privacy notice link, a final read of the page copy, and confirming Harry as the NDA discloser.
+  - Still from the handoff: parking and arrival notes for Hampton Estate (enter them in admin > Discovery Days > Dates) and a final read of the page copy.
   - Setup for production in `docs/discovery-days.md`: the `book` domain, DNS, Turnstile keys and the timer.
 
 ## Decided
@@ -175,5 +175,7 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
   - Private manage link for farmers: change date, cancel, accept or decline an offer, leave the waiting list.
   - Emails from `discoverydays@thezeromilesmeatcompany.co.uk`, replies to `info@`: confirmation with a calendar invite, waiting list, offer, prospectus (links to the same download as the website's Resend template), move, cancel, reminders.
   - Timer: `/api/cron/discovery` with `CRON_SECRET`, every 15 minutes from cron-job.org. The booking, manage and admin pages also run it, so nothing is missed while the timer is down.
+  - Privacy notice (Harry, 16/12/2026): the website's `privacy.html`, linked under the consent tick, in the page footer and in every email footer.
+  - NDA discloser (Harry, 16/12/2026): Harry Hatfield, harry@thezeromilesmeatcompany.co.uk, on every row of the NDA CSV.
   - Spam: signed form token with a minimum fill time, a hidden field, and Cloudflare Turnstile once keys are set.
   - Admin > **Discovery Days** (`zmmc_admin` and `zmmc_ops`, Harry 16/12/2026): places per date, bookings with search and filters, CSV download (spec section 11 columns), each booking's details and history, cancel for the farmer. NDA queue with the e-signing CSV (four columns) and "mark as sent". Email the waiting list with a preview. Dates: places, open or closed, venue, what3words, arrival notes, times; add a date. Raising places or reopening offers free places straight away.

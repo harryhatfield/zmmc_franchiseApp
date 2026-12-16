@@ -80,6 +80,7 @@ describe("Discovery Day emails", () => {
     expect(c.text).toContain("what3words: ///tasteful.measures.asterisk");
     expect(c.text).toContain(`Booking ref: ${r.booking.ref}`);
     expect(c.text).toContain("Thanks for agreeing to sign our NDA");
+    expect(c.text).toContain("privacy notice https://thezeromilesmeatcompany.co.uk/privacy.html");
     expect(c.text).toContain(`https://staging.zmmc.co.uk/book/manage/${r.booking.manageToken}`);
     expect(c.text).not.toMatch(/[–—]/);
     const ics = c.attachments?.[0].content.toString() ?? "";
