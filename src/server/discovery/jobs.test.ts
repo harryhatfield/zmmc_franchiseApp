@@ -113,8 +113,8 @@ describe("Discovery Day jobs", () => {
     const y = await book(db, answers(), [days[0].id], new Date("2027-03-01T11:00:00Z"));
     await cancelBooking(db, a.booking.id, "farmer", new Date("2027-03-02T12:00:00Z"));
     sent.length = 0;
-    expect(await runDiscoveryJobs(db, new Date("2027-03-04T11:59:00Z"))).toEqual({ expired: 0, reminders: 0 });
-    expect(await runDiscoveryJobs(db, new Date("2027-03-04T12:01:00Z"))).toEqual({ expired: 1, reminders: 0 });
+    expect(await runDiscoveryJobs(db, new Date("2027-03-04T11:59:00Z"))).toEqual({ expired: 0, waitlistsClosed: 0, reminders: 0 });
+    expect(await runDiscoveryJobs(db, new Date("2027-03-04T12:01:00Z"))).toEqual({ expired: 1, waitlistsClosed: 0, reminders: 0 });
     expect(sent.map((s) => [s.to, s.subject])).toEqual([
       [x.booking.email, "Your Discovery Day offer has expired"],
       [y.booking.email, "A Discovery Day place is available: please accept within 48 hours"],

@@ -3,7 +3,8 @@ import { and, asc, eq, inArray, is, lte, ne, sql } from "drizzle-orm";
 import { NeonHttpDatabase } from "drizzle-orm/neon-http";
 import type { Db } from "@/db/connect";
 import { discoveryBookingEvents, discoveryBookings, discoveryDays, discoveryWaitlistDates } from "@/db/schema";
-import { isBookable, offerHoldHours, remindersAlreadyDue } from "@/lib/discovery";
+import { RULES, bookingCutoff, isBookable, offerHoldHours, remindersAlreadyDue } from "@/lib/discovery";
+import { addDays, todayInLondon } from "@/lib/dates";
 import { isUniqueViolation } from "../data/errors";
 
 /**
@@ -23,6 +24,7 @@ export type EmailKind =
   | "cancelled"
   | "left_waitlist"
   | "offer_expired"
+  | "waitlist_closed"
   | "prospectus"
   | "webinar"
   | "reminder";
@@ -329,6 +331,49 @@ export async function expireOffer(db: Db, bookingId: string, now = new Date()): 
 }
 
 /** Ids of offers past their deadline. */
+/**
+ * Waiting list places for days past their booking cut off (Harry, 16/12/2026: remove them).
+ * Returns the bookings still waiting on such a day.
+ */
+export async function closedWaitlistBookingIds(db: Db, now = new Date()): Promise<string[]> {
+  // Only days within the cut off window can have just closed; check each exactly.
+  const rows = await db
+    .selectDistinct({ id: discoveryWaitlistDates.bookingId, dayDate: discoveryDays.dayDate })
+    .from(discoveryWaitlistDates)
+    .innerJoin(discoveryDays, eq(discoveryDays.id, discoveryWaitlistDates.dayId))
+    .where(lte(discoveryDays.dayDate, addDays(todayInLondon(now), RULES.cutoffDays)));
+  return [...new Set(rows.filter((r) => now.getTime() >= bookingCutoff(r.dayDate).getTime()).map((r) => r.id))];
+}
+
+/**
+ * Take one farmer off the waiting lists of days that have closed. Still waiting for a later day:
+ * they wait on that. Nothing left: the booking is cancelled. An offered farmer keeps the offer.
+ */
+export async function closeWaitlists(db: Db, bookingId: string, now = new Date()): Promise<EmailEffect[]> {
+  return inTransaction(db, async (tx) => {
+    const b = await lockBooking(tx, bookingId);
+    if (!b || b.status === "cancelled" || b.status === "confirmed") return [];
+    const waiting = await waitingDayIds(tx, b.id);
+    const days = await lockDays(tx, waiting);
+    const closed = waiting.filter((id) => now.getTime() >= bookingCutoff(days.get(id)!.dayDate).getTime() && !(b.status === "offered" && id === b.dayId));
+    if (!closed.length) return [];
+    await tx.delete(discoveryWaitlistDates).where(and(eq(discoveryWaitlistDates.bookingId, b.id), inArray(discoveryWaitlistDates.dayId, closed)));
+    const closedDates = closed.map((id) => days.get(id)!.dayDate);
+    if (b.status === "offered") {
+      await logEvent(tx, b.id, "system", "waitlist_closed", { days: closedDates, still_waiting: true });
+      return [];
+    }
+    const remaining = waiting.filter((id) => !closed.includes(id));
+    if (remaining.length) {
+      await tx.update(discoveryBookings).set({ dayId: remaining[0], updatedAt: now }).where(eq(discoveryBookings.id, b.id));
+    } else {
+      await tx.update(discoveryBookings).set({ status: "cancelled", offerExpiresAt: null, updatedAt: now }).where(eq(discoveryBookings.id, b.id));
+    }
+    await logEvent(tx, b.id, "system", "waitlist_closed", { days: closedDates, still_waiting: remaining.length > 0 });
+    return [{ kind: "waitlist_closed", bookingId: b.id, dayIds: closed }];
+  });
+}
+
 export async function expiredOfferIds(db: Db, now = new Date()): Promise<string[]> {
   const rows = await db
     .select({ id: discoveryBookings.id })

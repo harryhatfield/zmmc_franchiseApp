@@ -12,6 +12,8 @@ import {
   book,
   bookingByToken,
   cancelBooking,
+  closeWaitlists,
+  closedWaitlistBookingIds,
   declineOffer,
   expireOffer,
   expiredOfferIds,
@@ -262,9 +264,9 @@ describe("Discovery Day booking", () => {
     expect((await cancelBooking(db, x.booking.id, "farmer", later(1)))[0]).toMatchObject({ kind: "left_waitlist", dayIds: [days[0].id] });
   });
 
-  it("closes bookings, joins and offers 3 days before, from midnight", async () => {
-    const lastMinute = new Date("2027-04-20T22:59:00Z"); // 23:59 on Tuesday 20 April, London (BST)
-    const tooLate = new Date("2027-04-20T23:00:00Z"); // 00:00 Wednesday 21 April
+  it("closes bookings, joins and offers at the end of the Wednesday before", async () => {
+    const lastMinute = new Date("2027-04-21T22:59:00Z"); // 23:59 on Wednesday 21 April, London (BST)
+    const tooLate = new Date("2027-04-21T23:00:00Z"); // 00:00 Thursday 22 April
     expect(bookingCutoff("2027-04-24")).toEqual(tooLate);
     await book(db, answers(), [days[0].id], lastMinute);
     await expect(book(db, answers(), [days[0].id], tooLate)).rejects.toThrow("Bookings for that date have closed");
@@ -291,6 +293,40 @@ describe("Discovery Day booking", () => {
     expect((await status(x.booking.id)).offerExpiresAt).toEqual(later(12, now));
     expect(offerHoldHours({ dayDate: "2027-04-24", startTime: "10:00:00", isOpen: true }, new Date("2027-04-17T09:01:00Z"))).toBe(12);
     expect(offerHoldHours({ dayDate: "2027-04-24", startTime: "10:00:00", isOpen: true }, new Date("2027-04-17T08:59:00Z"))).toBe(48);
+  });
+
+  it("takes farmers off a day's waiting list once bookings for it close", async () => {
+    await setCapacity(days[0].id, 0);
+    await setCapacity(days[1].id, 0);
+    const both = await book(db, answers(), [days[0].id, days[1].id], MARCH);
+    const one = await book(db, answers(), [days[0].id], MARCH);
+    const lastMinute = new Date("2027-04-21T22:59:00Z");
+    const closed = new Date("2027-04-21T23:00:00Z");
+    expect(await closedWaitlistBookingIds(db, lastMinute)).toEqual([]);
+    expect((await closedWaitlistBookingIds(db, closed)).sort()).toEqual([both.booking.id, one.booking.id].sort());
+
+    // Still waiting for 8 May: stays on that list.
+    expect(await closeWaitlists(db, both.booking.id, closed)).toEqual([{ kind: "waitlist_closed", bookingId: both.booking.id, dayIds: [days[0].id] }]);
+    expect(await status(both.booking.id)).toMatchObject({ status: "waitlist", dayId: days[1].id });
+    expect(await db.select().from(discoveryWaitlistDates).where(eq(discoveryWaitlistDates.bookingId, both.booking.id))).toHaveLength(1);
+
+    // Nothing else: the booking ends.
+    expect((await closeWaitlists(db, one.booking.id, closed))[0]).toMatchObject({ kind: "waitlist_closed" });
+    expect((await status(one.booking.id)).status).toBe("cancelled");
+
+    // Run again: nothing more to do.
+    expect(await closedWaitlistBookingIds(db, closed)).toEqual([]);
+    expect(await closeWaitlists(db, both.booking.id, closed)).toEqual([]);
+  });
+
+  it("a farmer holding an offer keeps it when the day closes", async () => {
+    await setCapacity(days[0].id, 1);
+    const a = await book(db, answers(), [days[0].id], MARCH);
+    const x = await book(db, answers(), [days[0].id], later(1));
+    await cancelBooking(db, a.booking.id, "farmer", new Date("2027-04-21T20:00:00Z"));
+    expect((await status(x.booking.id)).status).toBe("offered");
+    expect(await closeWaitlists(db, x.booking.id, new Date("2027-04-21T23:30:00Z"))).toEqual([]);
+    expect((await status(x.booking.id)).status).toBe("offered");
   });
 
   it("a closed day takes no bookings", async () => {

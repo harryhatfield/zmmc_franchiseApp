@@ -74,7 +74,8 @@ domains and replace it in Hostinger.
 ### 5. Timer (cron-job.org, free)
 
 Hostinger can pause an idle app, so the timer lives outside it. It expires offers that
-were not accepted in time and sends the 14, 7 and 1 day reminders. If the timer stops,
+were not accepted in time, takes farmers off the waiting lists of dates whose bookings have
+closed (the end of the Wednesday before), and sends the 14, 7 and 1 day reminders. If the timer stops,
 nothing is lost: the booking, manage and admin pages also run the same jobs when opened, so they catch up on the next visit.
 
 1. Set `CRON_SECRET` in Hostinger and redeploy.

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { ActionForm, Field, TextAreaField } from "@/components/forms";
 import { cardClass, inputClass, labelClass, secondaryButtonClass } from "@/components/ui";
 import { getDb } from "@/db/client";
-import { RULES, dateLong, timeRange } from "@/lib/discovery";
+import { CUTOFF_TEXT, dateLong, timeRange } from "@/lib/discovery";
 import { todayInLondon } from "@/lib/dates";
 import { dayTiles } from "@/server/discovery/admin";
 import { requireZmmcUser } from "@/server/session";
@@ -19,7 +19,7 @@ export default async function DaysPage() {
     <div className="space-y-6">
       <PageHead
         title="Dates"
-        intro={`Each Saturday's places, venue and arrival details, as they appear on the booking page and in emails. Bookings close ${RULES.cutoffDays} days before each date.`}
+        intro={`Each Saturday's places, venue and arrival details, as they appear on the booking page and in emails. ${CUTOFF_TEXT}`}
       />
       <DiscoveryTabs current="/admin/discovery/days" />
       <ul className="space-y-3">

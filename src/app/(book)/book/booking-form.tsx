@@ -10,7 +10,7 @@ import {
   FUNDING,
   HEARD_VIA,
   LAND,
-  RULES,
+  CUTOFF_TEXT,
   SALES_ROUTES,
   SITE,
   dateList,
@@ -251,7 +251,7 @@ export function BookingForm(props: { initialDays: Day[]; formToken: string; turn
           })}
         </div>
         <p className="small" style={{ marginTop: 10 }}>
-          {props.infoLine} Bookings close {RULES.cutoffDays} days before each date.
+          {props.infoLine} {CUTOFF_TEXT}
         </p>
         <div className="bio">
           <h3>Biosecurity</h3>

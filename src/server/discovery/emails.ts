@@ -43,8 +43,8 @@ function detailsBox(b: Booking, day: Day): string[] {
 const farmNotes = { biosecurity: DISCOVERY.biosecurity, workingFarm: DISCOVERY.workingFarm };
 
 /**
- * The subject, content and attachments of one email. Copy from EMAILS.md; the reminders and
- * "left the waiting list" copy are new (not in the handoff), for Harry to check.
+ * The subject, content and attachments of one email. Copy from EMAILS.md; the reminders,
+ * "left the waiting list" and "waiting list has closed" copy are new (not in the handoff), for Harry to check.
  */
 export function composeEmail(effect: EmailEffect, ctx: Context): ComposedEmail | null {
   const { booking: b, day } = ctx;
@@ -166,6 +166,28 @@ export function composeEmail(effect: EmailEffect, ctx: Context): ComposedEmail |
             { label: "Accept my place", href: manage },
             { label: "Decline", href: manage, alt: true },
           ],
+        },
+      };
+    }
+    case "waitlist_closed": {
+      const when = dateList(waitingDates);
+      const still = b.status === "waitlist" ? [day.dayDate, ...ctx.otherWaitingDays.map((d) => d.dayDate)] : [];
+      return {
+        subject: "The Discovery Day waiting list has closed",
+        attachments: [],
+        props: {
+          ...base,
+          preview: `No place came up on ${when}.`,
+          intro: still.length
+            ? [
+                `Sorry, no place came up on ${when}, and bookings for it have now closed, so we've taken you off its waiting list.`,
+                `You're still on the waiting list for ${dateList(still)}. We'll email you if a place opens up.`,
+              ]
+            : [
+                `Sorry, no place came up on ${when}, and bookings for it have now closed, so we've taken you off the waiting list.`,
+                "If you'd still like to come along on another Saturday, you can book again at any time.",
+              ],
+          buttons: still.length ? waitButtons : bookAgain,
         },
       };
     }

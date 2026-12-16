@@ -57,6 +57,7 @@ export type DayChanges = {
 
 /** Add a Saturday. */
 export async function addDay(db: Db, dayDate: string, userId: string): Promise<Day> {
+  if (new Date(`${dayDate}T12:00:00Z`).getUTCDay() !== 6) throw new BookingError("Discovery Days are on Saturdays. Choose a Saturday.");
   const [clash] = await db.select({ id: discoveryDays.id }).from(discoveryDays).where(eq(discoveryDays.dayDate, dayDate));
   if (clash) throw new BookingError("That date is already on the list.");
   const [day] = await db.insert(discoveryDays).values({ dayDate, updatedBy: userId }).returning();
@@ -107,6 +108,8 @@ function describeEvent(e: { kind: string; detail: Record<string, unknown>; actor
       return `Declined the place on ${day}${d.back_to_waitlist ? ", back on the waiting list" : ""}`;
     case "expired":
       return `Offer for ${day} expired${d.back_to_waitlist ? ", back on the waiting list" : ""}`;
+    case "waitlist_closed":
+      return `Taken off the waiting list for ${Array.isArray(d.days) ? dateList(d.days as string[]) : "a closed date"}: bookings closed${d.still_waiting ? "" : ", booking ended"}`;
     case "moved":
       return `Moved${typeof d.to === "string" ? ` to ${dateShort(d.to)}` : ""}${by}`;
     case "cancelled":

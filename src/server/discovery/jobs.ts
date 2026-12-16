@@ -6,14 +6,15 @@ import { getDb } from "@/db/client";
 import { discoveryBookings, discoveryDays } from "@/db/schema";
 import { RULES, reminderDue } from "@/lib/discovery";
 import { addDays, todayInLondon } from "@/lib/dates";
-import { type EmailEffect, expireOffer, expiredOfferIds, recordEvent } from "./bookings";
+import { type EmailEffect, closeWaitlists, closedWaitlistBookingIds, expireOffer, expiredOfferIds, recordEvent } from "./bookings";
 import { sendDiscoveryEmails } from "./emails";
 
-export type JobResult = { expired: number; reminders: number };
+export type JobResult = { expired: number; waitlistsClosed: number; reminders: number };
 
 /**
  * The scheduled work: expire offers past their deadline (each in its own transaction, the place
- * going to the next farmer) and send the 14, 7 and 1 day reminders. Run every 15 minutes by the
+ * going to the next farmer), take farmers off the waiting lists of days that have closed, and
+ * send the 14, 7 and 1 day reminders. Run every 15 minutes by the
  * timer calling /api/cron/discovery, and after page loads on the booking site and admin.
  */
 export async function runDiscoveryJobs(db: Db, now = new Date()): Promise<JobResult> {
@@ -23,8 +24,14 @@ export async function runDiscoveryJobs(db: Db, now = new Date()): Promise<JobRes
     if (effects.length) expired += 1;
     await sendDiscoveryEmails(db, effects);
   }
+  let waitlistsClosed = 0;
+  for (const id of await closedWaitlistBookingIds(db, now)) {
+    const effects = await closeWaitlists(db, id, now);
+    if (effects.length) waitlistsClosed += 1;
+    await sendDiscoveryEmails(db, effects);
+  }
   const reminders = await sendReminders(db, now);
-  return { expired, reminders };
+  return { expired, waitlistsClosed, reminders };
 }
 
 async function sendReminders(db: Db, now: Date): Promise<number> {

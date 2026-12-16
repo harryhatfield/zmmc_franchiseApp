@@ -31,7 +31,11 @@ export const RULES = {
   /** Inside the last week before the day, the hold is shorter. */
   shortOfferHours: 12,
   shortHoldWithinDays: 7,
-  /** No new bookings, waiting list joins, moves to the day or offers in the last 3 days. */
+  /**
+   * Bookings close at the end of the day 3 days before (the Wednesday before a Saturday, Harry
+   * 16/12/2026): no new bookings, waiting list joins, moves to the day or offers after that,
+   * and anyone still waiting for the day comes off its list.
+   */
   cutoffDays: 3,
   /** Reminder emails, days before the day. */
   reminderDays: [14, 7, 1] as readonly number[],
@@ -110,10 +114,13 @@ export function londonInstant(iso: string, hhmm = "00:00"): Date {
 
 type DayTimes = { dayDate: string; startTime: string; isOpen: boolean };
 
-/** Bookings, waiting list joins, moves to the day and offers stop at midnight, 3 days before. */
+/** Bookings, waiting list joins, moves to the day and offers stop at the end of the day 3 days before. */
 export function bookingCutoff(dayDate: string): Date {
-  return londonInstant(addDays(dayDate, -RULES.cutoffDays));
+  return londonInstant(addDays(dayDate, -RULES.cutoffDays + 1));
 }
+
+/** The closing rule in words, for the booking page and admin. */
+export const CUTOFF_TEXT = "Bookings for each Saturday close at the end of the Wednesday before.";
 
 /** Whether a day takes new bookings, waiting list joins, moves and offers. */
 export function isBookable(day: DayTimes, now: Date): boolean {

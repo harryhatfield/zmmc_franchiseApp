@@ -6,7 +6,7 @@ import { runDiscoveryJobs } from "@/server/discovery/jobs";
 
 /**
  * The timer (every 15 minutes) calls this with "Authorization: Bearer <CRON_SECRET>".
- * Expires 48 and 12 hour offers and sends the 14, 7 and 1 day reminders.
+ * Expires 48 and 12 hour offers, clears the waiting lists of closed days and sends the 14, 7 and 1 day reminders.
  */
 export async function POST(request: Request) {
   const secret = env().CRON_SECRET;
