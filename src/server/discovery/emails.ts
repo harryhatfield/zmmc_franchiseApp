@@ -16,7 +16,7 @@ import {
   timeRange,
 } from "@/lib/discovery";
 import { sendEmail } from "@/lib/email/send";
-import { type Actor, type Booking, type Day, type EmailEffect, recordEvent } from "./bookings";
+import { type Actor, type Booking, type Day, type EmailEffect, manageToken, recordEvent } from "./bookings";
 import { calendarInvite } from "./ics";
 import { assetUrl, bookUrl, manageUrl } from "./urls";
 
@@ -48,7 +48,7 @@ const farmNotes = { biosecurity: DISCOVERY.biosecurity, workingFarm: DISCOVERY.w
  */
 export function composeEmail(effect: EmailEffect, ctx: Context): ComposedEmail | null {
   const { booking: b, day } = ctx;
-  const manage = manageUrl(b.manageToken);
+  const manage = manageUrl(manageToken(b.id));
   const base = { logoUrl: assetUrl("/discovery/lockup.png"), first: firstName(b.fullName), contact: DISCOVERY.contact, privacyUrl: DISCOVERY.privacyUrl };
   const placeButtons: DiscoveryButton[] = [
     { label: "Reschedule", href: manage },
@@ -317,7 +317,7 @@ export async function sendDiscoveryEmails(db: Db, effects: EmailEffect[]): Promi
 
 /* Waiting list update, written and sent by ZMMC from the admin (EMAILS.md section 10). */
 
-export type WaitlistRecipient = Pick<Booking, "id" | "fullName" | "email" | "manageToken" | "dayId"> & { waitingDates: string[]; dayDate: string };
+export type WaitlistRecipient = Pick<Booking, "id" | "fullName" | "email" | "dayId"> & { waitingDates: string[]; dayDate: string };
 export type OpenDay = { dayDate: string; left: number };
 
 /** Fill {first}, {date} and {open_dates}. */
@@ -328,7 +328,7 @@ export function fillWaitlistText(text: string, r: WaitlistRecipient, open: reado
 }
 
 export function composeWaitlistEmail(subject: string, body: string, r: WaitlistRecipient, open: readonly OpenDay[]): ComposedEmail {
-  const manage = manageUrl(r.manageToken);
+  const manage = manageUrl(manageToken(r.id));
   // The template greets the farmer itself, so drop a greeting line someone typed.
   const text = fillWaitlistText(body, r, open)
     .replace(/\r\n/g, "\n")

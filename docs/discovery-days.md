@@ -5,7 +5,7 @@ The booking site and its admin are part of this app.
 | What | Where |
 | --- | --- |
 | Public booking page | `https://book.thezeromilesmeatcompany.co.uk` (production), `https://staging.zmmc.co.uk/book` (staging) |
-| Farmer's manage link | `.../manage/<token>` on the booking site |
+| Farmer's manage link | `.../manage/<token>` on the booking site. The token is the booking id signed with `AUTH_SECRET` (`src/lib/manage-token.ts`); nothing that opens a booking is stored. Changing `AUTH_SECRET` stops every earlier manage link working |
 | Admin | admin > **Discovery Days** (`/admin/discovery`) on `app.zmmc.co.uk` or staging, for `zmmc_admin` and `zmmc_ops` |
 | Timer | `POST https://app.zmmc.co.uk/api/cron/discovery` every 15 minutes |
 

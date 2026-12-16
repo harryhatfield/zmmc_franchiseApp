@@ -12,8 +12,8 @@ import { DiscoveryTabs, PageHead } from "../parts";
 export const metadata: Metadata = { title: "Discovery Day dates" };
 
 export default async function DaysPage() {
-  await requireZmmcUser();
-  const tiles = await dayTiles(getDb());
+  const user = await requireZmmcUser();
+  const tiles = await dayTiles(getDb(), user);
   const today = todayInLondon();
   return (
     <div className="space-y-6">

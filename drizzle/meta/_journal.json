@@ -106,6 +106,13 @@
       "when": 1797422763926,
       "tag": "0014_rate_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1797425015756,
+      "tag": "0015_signed_manage_links",
+      "breakpoints": true
     }
   ]
 }

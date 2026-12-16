@@ -165,7 +165,7 @@ important.
 **In code**
 - `package.json` scripts: `build` = `next build`, `start` = `next start -p ${PORT:-3000}`.
 - `"engines": { "node": ">=22 <23" }`.
-- Health check route `GET /api/health`: returns `{ ok: true, env, version, db: "ok" }` after a trivial database query.
+- Health check route `GET /api/health`: returns `{ ok: true, env, db: "ok", storage: "ok" }` (no version number: it is public) after a trivial database query.
 - No background jobs in Phase 1a. Scheduled work (alerts, reminders) comes later through an external scheduler calling a protected route.
 
 **Harry does**
