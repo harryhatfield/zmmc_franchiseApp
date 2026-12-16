@@ -63,6 +63,11 @@ send from `discoverydays@thezeromilesmeatcompany.co.uk` with replies to `info@`.
 app's Resend API key is restricted to `zmmc.co.uk`, create a sending key that covers both
 domains and replace it in Hostinger.
 
+Every confirmed place (a new booking, an accepted waiting list offer, or a move from the
+waiting list onto a day) also emails ZMMC at `info@` (`DISCOVERY.bookingAlerts` in
+`src/lib/discovery.ts`) with the farmer's answers and a link to the booking in the admin.
+Replying to it writes to the farmer.
+
 ### 4. Turnstile (spam check, optional but recommended)
 
 1. Cloudflare dashboard > **Turnstile** > **Add widget**. Name `ZMMC Discovery Days`.

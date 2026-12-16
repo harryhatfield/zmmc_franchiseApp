@@ -18,7 +18,7 @@ import {
 import { sendEmail } from "@/lib/email/send";
 import { type Actor, type Booking, type Day, type EmailEffect, manageToken, recordEvent } from "./bookings";
 import { calendarInvite } from "./ics";
-import { assetUrl, bookUrl, manageUrl } from "./urls";
+import { adminBookingUrl, assetUrl, bookUrl, manageUrl } from "./urls";
 
 export type ComposedEmail = {
   subject: string;
@@ -285,6 +285,44 @@ async function contextFor(db: Db, effect: EmailEffect): Promise<Context | null> 
   return { booking, day, days, otherWaitingDays: otherWaitingDays.map((r) => r.day) };
 }
 
+/** The note to ZMMC that a farmer has a confirmed place. Replies go to the farmer. */
+export function composeTeamNotice(ctx: Context): ComposedEmail {
+  const { booking: b, day } = ctx;
+  const yesNo = (v: boolean) => (v ? "Yes" : "No");
+  return {
+    subject: `New Discovery Day booking: ${b.fullName}, ${dateShort(day.dayDate)}`,
+    attachments: [],
+    props: {
+      logoUrl: assetUrl("/discovery/lockup.png"),
+      first: "ZMMC team",
+      contact: DISCOVERY.contact,
+      preview: `${b.fullName} has a place on ${dateLong(day.dayDate)}.`,
+      intro: [`${b.fullName} has a confirmed place on a Discovery Day. Reply to this email to write to them.`],
+      details: [
+        dateLong(day.dayDate),
+        `${attendingLabel(b.attending)} attending`,
+        `Booking ref: ${b.ref}`,
+        `Name: ${b.fullName}`,
+        ...(b.farmName.trim() ? [`Farm: ${b.farmName.trim()}`] : []),
+        `Email: ${b.email}`,
+        `Phone: ${b.phone}`,
+        `Location: ${b.location}, ${b.postcode}`,
+      ],
+      body: [
+        `Land: ${b.land}`,
+        `Enterprise: ${b.enterprise.join(", ")}`,
+        `Sells through: ${b.salesRoutes.join(", ")}`,
+        `Site: ${b.site.join(", ")}`,
+        `Funding: ${b.funding}`,
+        `Heard about us: ${b.heardVia}`,
+        `Read the prospectus: ${yesNo(b.readProspectus)}. Watched the webinar: ${yesNo(b.watchedWebinar)}. Happy to sign an NDA: ${yesNo(b.ndaWilling)}.`,
+        ...(b.needs.trim() ? [`Needs on the day: ${b.needs.trim()}`] : []),
+      ],
+      buttons: [{ label: "Open the booking", href: adminBookingUrl(b.id) }],
+    },
+  };
+}
+
 /**
  * Send the emails a booking change produced, after its transaction has committed. Each send,
  * skip or failure is written to the booking's events. Never throws.
@@ -308,10 +346,29 @@ export async function sendDiscoveryEmails(db: Db, effects: EmailEffect[]): Promi
         attachments: email.attachments,
       });
       await recordEvent(db, effect.bookingId, "system", "email_sent", { email: effect.kind, subject: email.subject, id: sent.id });
+      if (effect.kind === "confirmed") await sendTeamNotice(db, ctx);
     } catch (error) {
       console.error(`Discovery Day email ${effect.kind} for ${effect.bookingId} failed`, error);
       await recordEvent(db, effect.bookingId, "system", "email_failed", { email: effect.kind, error: String(error).slice(0, 300) }).catch(() => {});
     }
+  }
+}
+
+/** Tell ZMMC about a confirmed place. A failure is recorded and never stops the farmer's emails. */
+async function sendTeamNotice(db: Db, ctx: Context): Promise<void> {
+  try {
+    const email = composeTeamNotice(ctx);
+    const sent = await sendEmail({
+      to: DISCOVERY.bookingAlerts,
+      from: DISCOVERY.from,
+      replyTo: ctx.booking.email,
+      subject: email.subject,
+      react: createElement(DiscoveryDayEmail, email.props),
+    });
+    await recordEvent(db, ctx.booking.id, "system", "email_sent", { email: "team_notice", subject: email.subject, id: sent.id });
+  } catch (error) {
+    console.error(`Discovery Day team notice for ${ctx.booking.id} failed`, error);
+    await recordEvent(db, ctx.booking.id, "system", "email_failed", { email: "team_notice", error: String(error).slice(0, 300) }).catch(() => {});
   }
 }
 
