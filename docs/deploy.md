@@ -70,13 +70,17 @@ Turn on point-in-time restore covering at least 7 days.
    node-postgres with a connection pool (Neon's recommendation for that runtime).
    `SEED_ADMIN_EMAILS` and the Xero keys are not needed on the server.
    `NEXT_PUBLIC_APP_URL` is read at build time, so redeploy after changing it.
+   Discovery Days adds `BOOK_HOST`, `BOOK_PUBLIC_URL`, `CRON_SECRET` and the optional
+   Turnstile keys, plus the `book.thezeromilesmeatcompany.co.uk` domain and a timer:
+   see `docs/discovery-days.md`.
 6. Confirm auto-deploy on push is on.
 
 ## 4. Hostinger: staging web app
 
 Repeat step 3 with branch `staging`, domain `staging.zmmc.co.uk`, `APP_ENV=staging`,
 `NEXT_PUBLIC_APP_URL` and `AUTH_URL` set to `https://staging.zmmc.co.uk`, the Neon
-`staging` branch connection strings and its own `AUTH_SECRET`.
+`staging` branch connection strings and its own `AUTH_SECRET`. Leave `BOOK_HOST` and
+`BOOK_PUBLIC_URL` empty on staging so the booking page is served at `/book`.
 
 ## 5. Cloudflare
 
