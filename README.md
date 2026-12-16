@@ -60,6 +60,7 @@ Open http://localhost:3000, enter your email, and use the link printed in the te
 | `npm run db:migrate` | Apply migrations using `DATABASE_URL_UNPOOLED` (honours `DATABASE_DRIVER`) |
 | `npm run db:studio` | Drizzle Studio |
 | `npm run db:seed` | Create the trial farms and seed users (safe to re-run) |
+| `npm run db:app-role` | Create or refresh the restricted `zmmc_app` login the app runs as (owner's strings; after every migration) |
 | `npm run email:dev` | Preview email templates on http://localhost:3001 |
 | `npm run email:test -- you@example.com` | Send a test email through the app's Resend wrapper |
 

@@ -3,10 +3,11 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/db/client";
 import { env } from "@/lib/env";
 import { runDiscoveryJobs } from "@/server/discovery/jobs";
+import { pruneRateLimits } from "@/server/rate-limit";
 
 /**
  * The timer (every 15 minutes) calls this with "Authorization: Bearer <CRON_SECRET>".
- * Expires 48 and 12 hour offers, clears the waiting lists of closed days and sends the 14, 7 and 1 day reminders.
+ * Expires 48 and 12 hour offers, clears the waiting lists of closed days sends the 14, 7 and 1 day reminders, and clears finished rate limit counters.
  */
 export async function POST(request: Request) {
   const secret = env().CRON_SECRET;
@@ -16,8 +17,10 @@ export async function POST(request: Request) {
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) {
     return NextResponse.json({ error: "Not allowed." }, { status: 401 });
   }
-  const result = await runDiscoveryJobs(getDb());
-  return NextResponse.json({ ok: true, ...result }, { headers: { "Cache-Control": "no-store" } });
+  const db = getDb();
+  const result = await runDiscoveryJobs(db);
+  const rateLimitsPruned = await pruneRateLimits(db);
+  return NextResponse.json({ ok: true, ...result, rateLimitsPruned }, { headers: { "Cache-Control": "no-store" } });
 }
 
 /** Some free schedulers only send GET. Same check. */
