@@ -35,7 +35,7 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
   }
 
   client ??= new Resend(config.RESEND_API_KEY);
-  const { data, error } = await client.emails.send({
+  const payload = {
     from: input.from ?? config.EMAIL_FROM,
     to: input.to,
     replyTo: input.replyTo ?? config.EMAIL_REPLY_TO,
@@ -43,7 +43,13 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
     html,
     text,
     attachments: input.attachments,
-  });
+  };
+  let { data, error } = await client.emails.send(payload);
+  // Resend allows a few sends a second. A booking can send three emails at once, so wait and retry.
+  for (let attempt = 1; error?.name === "rate_limit_exceeded" && attempt <= 3; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
+    ({ data, error } = await client.emails.send(payload));
+  }
   if (error) throw new Error(`Resend failed to send "${input.subject}": ${error.name}: ${error.message}`);
   return { id: data?.id ?? null, logged: false };
 }

@@ -16,7 +16,7 @@ import {
   timeRange,
 } from "@/lib/discovery";
 import { sendEmail } from "@/lib/email/send";
-import { type Booking, type Day, type EmailEffect, recordEvent } from "./bookings";
+import { type Actor, type Booking, type Day, type EmailEffect, recordEvent } from "./bookings";
 import { calendarInvite } from "./ics";
 import { assetUrl, bookUrl, manageUrl } from "./urls";
 
@@ -291,4 +291,78 @@ export async function sendDiscoveryEmails(db: Db, effects: EmailEffect[]): Promi
       await recordEvent(db, effect.bookingId, "system", "email_failed", { email: effect.kind, error: String(error).slice(0, 300) }).catch(() => {});
     }
   }
+}
+
+/* Waiting list update, written and sent by ZMMC from the admin (EMAILS.md section 10). */
+
+export type WaitlistRecipient = Pick<Booking, "id" | "fullName" | "email" | "manageToken" | "dayId"> & { waitingDates: string[]; dayDate: string };
+export type OpenDay = { dayDate: string; left: number };
+
+/** Fill {first}, {date} and {open_dates}. */
+export function fillWaitlistText(text: string, r: WaitlistRecipient, open: readonly OpenDay[]): string {
+  const dates = r.waitingDates.length ? r.waitingDates : [r.dayDate];
+  const openLines = open.length ? open.map((d) => `- ${dateLong(d.dayDate)} (${d.left} left)`).join("\n") : "(no dates have space at the moment)";
+  return text.replace(/\{first\}/g, firstName(r.fullName)).replace(/\{date\}/g, dateList(dates)).replace(/\{open_dates\}/g, openLines);
+}
+
+export function composeWaitlistEmail(subject: string, body: string, r: WaitlistRecipient, open: readonly OpenDay[]): ComposedEmail {
+  const manage = manageUrl(r.manageToken);
+  // The template greets the farmer itself, so drop a greeting line someone typed.
+  const text = fillWaitlistText(body, r, open)
+    .replace(/\r\n/g, "\n")
+    .replace(/^\s*(hi|hello|dear)\b[^\n]*\n+/i, "")
+    .trim();
+  const paragraphs = text.split(/\n{2,}/).map((para) => para.trim()).filter(Boolean);
+  return {
+    subject: fillWaitlistText(subject, r, open).replace(/\s+/g, " ").trim(),
+    attachments: [],
+    props: {
+      preview: paragraphs[0]?.slice(0, 120) ?? "",
+      logoUrl: assetUrl("/discovery/lockup.png"),
+      first: firstName(r.fullName),
+      contact: DISCOVERY.contact,
+      intro: paragraphs,
+      buttons: [
+        { label: "Change date", href: manage },
+        { label: "Leave waiting list", href: manage, alt: true },
+      ],
+    },
+  };
+}
+
+/**
+ * Send the update to each farmer, one at a time (Resend allows a few a second), recording
+ * each send on the booking and setting the last waiting list email time.
+ */
+export async function sendWaitlistEmails(
+  db: Db,
+  recipients: readonly WaitlistRecipient[],
+  subject: string,
+  body: string,
+  open: readonly OpenDay[],
+  actor: Actor,
+): Promise<{ sent: number; failed: string[] }> {
+  let sent = 0;
+  const failed: string[] = [];
+  for (const [i, r] of recipients.entries()) {
+    if (i > 0) await new Promise((resolve) => setTimeout(resolve, 600));
+    const email = composeWaitlistEmail(subject, body, r, open);
+    try {
+      const result = await sendEmail({
+        to: r.email,
+        from: DISCOVERY.from,
+        replyTo: DISCOVERY.replyTo,
+        subject: email.subject,
+        react: createElement(DiscoveryDayEmail, email.props),
+      });
+      await db.update(discoveryBookings).set({ lastWaitlistEmailAt: new Date() }).where(eq(discoveryBookings.id, r.id));
+      await recordEvent(db, r.id, actor, "waitlist_email", { subject: email.subject, id: result.id });
+      sent += 1;
+    } catch (error) {
+      console.error(`Waiting list email to ${r.id} failed`, error);
+      await recordEvent(db, r.id, actor, "email_failed", { email: "waitlist_update", error: String(error).slice(0, 300) }).catch(() => {});
+      failed.push(r.fullName);
+    }
+  }
+  return { sent, failed };
 }

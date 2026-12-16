@@ -1,5 +1,5 @@
 import { Body, Container, Head, Html, Img, Preview, Section, Text } from "@react-email/components";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 
 /** Discovery Day emails (handoff/discovery-days/docs/EMAILS.md): gold lockup on teal, gold buttons. */
 
@@ -29,7 +29,19 @@ export type DiscoveryEmailProps = {
 };
 
 function Para({ value }: { value: string | { strong: string } }) {
-  return <Text style={p}>{typeof value === "string" ? value : <strong>{value.strong}</strong>}</Text>;
+  if (typeof value !== "string") return <Text style={p}><strong>{value.strong}</strong></Text>;
+  // Line breaks inside a paragraph, such as the list of open dates in a waiting list email.
+  const lines = value.split("\n");
+  return (
+    <Text style={p}>
+      {lines.map((line, i) => (
+        <Fragment key={i}>
+          {i > 0 ? <br /> : null}
+          {line}
+        </Fragment>
+      ))}
+    </Text>
+  );
 }
 
 function Button({ b }: { b: DiscoveryButton }) {

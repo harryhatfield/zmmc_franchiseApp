@@ -5,6 +5,7 @@
  * Units: weights in integer grams, money in integer pence, prices in pence per kg.
  */
 import { addDays } from "./dates";
+import { csvCell } from "./csv";
 
 export type ProductKind = "whole_packed" | "whole_loose" | "extra";
 
@@ -180,12 +181,6 @@ export type XeroInvoice = {
 function xeroDate(iso: string): string {
   const [y, m, d] = iso.split("-");
   return `${d}/${m}/${y}`;
-}
-
-function csvCell(value: string): string {
-  // Guard against spreadsheet formulas, then quote when needed.
-  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
-  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
 /**
