@@ -15,7 +15,8 @@ export const DISCOVERY = {
   visits: "harry@thezeromilesmeatcompany.co.uk",
   webinarUrl: "https://thezeromilesmeatcompany.co.uk/regenerative-farming/",
   privacyUrl: "https://thezeromilesmeatcompany.co.uk/privacy.html",
-  prospectusFileName: "ZMMC Franchise Prospectus 2027.pdf",
+  /** The same download link as the website's prospectus email (Resend template zmmc-prospectus-1-download). */
+  prospectusUrl: "https://drive.google.com/uc?export=download&id=1e81FYGSswzp9MgOP-No9BzQmFkZnVSsK",
   ndaDiscloser: { name: "Harry Hatfield", email: "harry@thezeromilesmeatcompany.co.uk" },
   ndaCsvFileName: "The Zero Miles Meat Company Non-Disclosure Agreement.csv",
   biosecurity:

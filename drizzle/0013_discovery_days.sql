@@ -63,15 +63,6 @@ CREATE TABLE "discovery_days" (
 	CONSTRAINT "discovery_days_capacity" CHECK ("discovery_days"."capacity" between 0 and 200)
 );
 --> statement-breakpoint
-CREATE TABLE "discovery_settings" (
-	"id" boolean PRIMARY KEY DEFAULT true NOT NULL,
-	"prospectus_key" text,
-	"prospectus_size_bytes" integer,
-	"prospectus_uploaded_at" timestamp with time zone,
-	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
-	"updated_by" text
-);
---> statement-breakpoint
 CREATE TABLE "discovery_waitlist_dates" (
 	"booking_id" uuid NOT NULL,
 	"day_id" uuid NOT NULL,
@@ -82,7 +73,6 @@ CREATE TABLE "discovery_waitlist_dates" (
 ALTER TABLE "discovery_booking_events" ADD CONSTRAINT "discovery_booking_events_booking_id_discovery_bookings_id_fk" FOREIGN KEY ("booking_id") REFERENCES "public"."discovery_bookings"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "discovery_bookings" ADD CONSTRAINT "discovery_bookings_day_id_discovery_days_id_fk" FOREIGN KEY ("day_id") REFERENCES "public"."discovery_days"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "discovery_days" ADD CONSTRAINT "discovery_days_updated_by_users_id_fk" FOREIGN KEY ("updated_by") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "discovery_settings" ADD CONSTRAINT "discovery_settings_updated_by_users_id_fk" FOREIGN KEY ("updated_by") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "discovery_waitlist_dates" ADD CONSTRAINT "discovery_waitlist_dates_booking_id_discovery_bookings_id_fk" FOREIGN KEY ("booking_id") REFERENCES "public"."discovery_bookings"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "discovery_waitlist_dates" ADD CONSTRAINT "discovery_waitlist_dates_day_id_discovery_days_id_fk" FOREIGN KEY ("day_id") REFERENCES "public"."discovery_days"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "discovery_booking_events_booking" ON "discovery_booking_events" USING btree ("booking_id","created_at");--> statement-breakpoint
@@ -91,5 +81,4 @@ CREATE INDEX "discovery_bookings_day_status" ON "discovery_bookings" USING btree
 CREATE INDEX "discovery_bookings_offer_expiry_idx" ON "discovery_bookings" USING btree ("offer_expires_at") WHERE "discovery_bookings"."status" = 'offered';--> statement-breakpoint
 CREATE INDEX "discovery_waitlist_day_order" ON "discovery_waitlist_dates" USING btree ("day_id","joined_at");--> statement-breakpoint
 -- The 2027 dates: every other Saturday, last week of April to end of June.
-INSERT INTO "discovery_days" ("day_date") VALUES ('2027-04-24'), ('2027-05-08'), ('2027-05-22'), ('2027-06-05'), ('2027-06-19') ON CONFLICT DO NOTHING;--> statement-breakpoint
-INSERT INTO "discovery_settings" ("id") VALUES (true) ON CONFLICT DO NOTHING;
+INSERT INTO "discovery_days" ("day_date") VALUES ('2027-04-24'), ('2027-05-08'), ('2027-05-22'), ('2027-06-05'), ('2027-06-19') ON CONFLICT DO NOTHING;

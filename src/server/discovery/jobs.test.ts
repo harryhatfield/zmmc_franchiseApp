@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { asc, eq } from "drizzle-orm";
 import type { Db } from "@/db/connect";
-import { discoveryBookingEvents, discoveryBookings, discoveryDays } from "@/db/schema";
+import { discoveryBookings, discoveryDays } from "@/db/schema";
 import { createTestDb } from "@/test/db";
 
 const sent: { to: string; subject: string; from?: string; attachments?: { filename: string; content: Buffer }[]; text: string }[] = [];
@@ -10,7 +10,6 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/env", () => ({
   env: () => ({ NEXT_PUBLIC_APP_URL: "https://staging.zmmc.co.uk", BOOK_PUBLIC_URL: undefined }),
 }));
-vi.mock("@/lib/storage", () => ({ isStorageConfigured: () => false, getUploads: () => null }));
 vi.mock("@/lib/email/send", async () => {
   const { render } = await import("@react-email/render");
   return {
@@ -73,7 +72,7 @@ describe("Discovery Day emails", () => {
   it("confirmation: from the Discovery Days address, details box, NDA note and a calendar invite", async () => {
     const r = await book(db, answers({ ndaWilling: true, readProspectus: false, watchedWebinar: false }), [days[0].id], new Date("2027-03-01T09:00:00Z"));
     await sendDiscoveryEmails(db, r.effects);
-    expect(sent.map((s) => s.subject)).toEqual(["Your Discovery Day place is confirmed: 24 Apr", "Watch our Farmers Weekly webinar"]);
+    expect(sent.map((s) => s.subject)).toEqual(["Your Discovery Day place is confirmed: 24 Apr", "Your ZMMC Franchise Prospectus", "Watch our Farmers Weekly webinar"]);
     const c = sent[0];
     expect(c.from).toBe("ZMMC Discovery Days <discoverydays@thezeromilesmeatcompany.co.uk>");
     expect(c.text).toContain("Hi Jane,");
@@ -86,9 +85,10 @@ describe("Discovery Day emails", () => {
     const ics = c.attachments?.[0].content.toString() ?? "";
     expect(ics).toContain("DTSTART:20270424T090000Z");
     expect(ics).toContain("DTEND:20270424T140000Z");
-    // No prospectus uploaded: skipped and logged, not sent.
-    const events = await db.select().from(discoveryBookingEvents).where(eq(discoveryBookingEvents.bookingId, r.booking.id));
-    expect(events.find((e) => e.kind === "email_skipped")?.detail).toMatchObject({ email: "prospectus" });
+    // The prospectus links to the same download as the website's prospectus email.
+    const p = sent.find((s) => s.subject === "Your ZMMC Franchise Prospectus");
+    expect(p?.attachments ?? []).toEqual([]);
+    expect(p?.text).toContain("https://drive.google.com/uc?export=download&id=1e81FYGSswzp9MgOP-No9BzQmFkZnVSsK");
   });
 
   it("an offer shows the deadline and mentions the other waiting days", async () => {

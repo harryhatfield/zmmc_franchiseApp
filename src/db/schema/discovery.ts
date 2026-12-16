@@ -139,13 +139,3 @@ export const discoveryBookingEvents = pgTable(
   (t) => [index("discovery_booking_events_booking").on(t.bookingId, t.createdAt)],
 );
 
-/** Settings for the booking site. One row. */
-export const discoverySettings = pgTable("discovery_settings", {
-  id: boolean("id").primaryKey().default(true),
-  /** The Franchise Prospectus PDF in object storage, attached to the prospectus email. */
-  prospectusKey: text("prospectus_key"),
-  prospectusSizeBytes: integer("prospectus_size_bytes"),
-  prospectusUploadedAt: timestamp("prospectus_uploaded_at", { withTimezone: true }),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-  updatedBy: text("updated_by").references(() => users.id),
-});

@@ -2,7 +2,7 @@ import "server-only";
 import { createElement } from "react";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "@/db/connect";
-import { discoveryBookings, discoveryDays, discoverySettings, discoveryWaitlistDates } from "@/db/schema";
+import { discoveryBookings, discoveryDays, discoveryWaitlistDates } from "@/db/schema";
 import DiscoveryDayEmail, { type DiscoveryButton, type DiscoveryEmailProps } from "@/emails/DiscoveryDay";
 import {
   DISCOVERY,
@@ -16,7 +16,6 @@ import {
   timeRange,
 } from "@/lib/discovery";
 import { sendEmail } from "@/lib/email/send";
-import { getUploads, isStorageConfigured } from "@/lib/storage";
 import { type Booking, type Day, type EmailEffect, recordEvent } from "./bookings";
 import { calendarInvite } from "./ics";
 import { assetUrl, bookUrl, manageUrl } from "./urls";
@@ -27,7 +26,7 @@ export type ComposedEmail = {
   attachments: { filename: string; content: Buffer; contentType?: string }[];
 };
 
-type Context = { booking: Booking; day: Day; days: Day[]; otherWaitingDays: Day[]; prospectus: Buffer | null };
+type Context = { booking: Booking; day: Day; days: Day[]; otherWaitingDays: Day[] };
 
 function detailsBox(b: Booking, day: Day): string[] {
   return [
@@ -197,17 +196,17 @@ export function composeEmail(effect: EmailEffect, ctx: Context): ComposedEmail |
           };
     }
     case "prospectus":
-      if (!ctx.prospectus) return null;
       return {
         subject: "Your ZMMC Franchise Prospectus",
-        attachments: [{ filename: DISCOVERY.prospectusFileName, content: ctx.prospectus, contentType: "application/pdf" }],
+        attachments: [],
         props: {
           ...base,
-          preview: "Our Franchise Prospectus is attached.",
+          preview: "Download our Franchise Prospectus before your Discovery Day.",
           intro: [
-            "Our Franchise Prospectus is attached to this email for you to read before your Discovery Day. It covers how the franchise works, the on-farm processing container, our rearing standards and the support you get from us.",
-            `See you on ${dateLong(day.dayDate)}.`,
+            "Here is our Franchise Prospectus to read before your Discovery Day. It covers how the franchise works, the on-farm processing container, our rearing standards and the support you get from us.",
           ],
+          buttons: [{ label: "Download the prospectus", href: DISCOVERY.prospectusUrl }],
+          after: [`See you on ${dateLong(day.dayDate)}.`],
         },
       };
     case "webinar":
@@ -248,15 +247,7 @@ export function composeEmail(effect: EmailEffect, ctx: Context): ComposedEmail |
   }
 }
 
-/** The stored Franchise Prospectus PDF, or null if ZMMC has not uploaded it. */
-export async function loadProspectus(db: Db): Promise<Buffer | null> {
-  const [s] = await db.select().from(discoverySettings).limit(1);
-  if (!s?.prospectusKey || !isStorageConfigured()) return null;
-  const file = await getUploads().download(s.prospectusKey);
-  return Buffer.from(await file.arrayBuffer());
-}
-
-async function contextFor(db: Db, effect: EmailEffect, prospectus: Buffer | null): Promise<Context | null> {
+async function contextFor(db: Db, effect: EmailEffect): Promise<Context | null> {
   const [booking] = await db.select().from(discoveryBookings).where(eq(discoveryBookings.id, effect.bookingId));
   if (!booking) return null;
   const [day] = await db.select().from(discoveryDays).where(eq(discoveryDays.id, booking.dayId));
@@ -269,7 +260,7 @@ async function contextFor(db: Db, effect: EmailEffect, prospectus: Buffer | null
     .innerJoin(discoveryDays, eq(discoveryDays.id, discoveryWaitlistDates.dayId))
     .where(and(eq(discoveryWaitlistDates.bookingId, booking.id), sql`${discoveryWaitlistDates.dayId} <> ${booking.dayId}`))
     .orderBy(asc(discoveryDays.dayDate));
-  return { booking, day, days, otherWaitingDays: otherWaitingDays.map((r) => r.day), prospectus };
+  return { booking, day, days, otherWaitingDays: otherWaitingDays.map((r) => r.day) };
 }
 
 /**
@@ -277,18 +268,13 @@ async function contextFor(db: Db, effect: EmailEffect, prospectus: Buffer | null
  * skip or failure is written to the booking's events. Never throws.
  */
 export async function sendDiscoveryEmails(db: Db, effects: EmailEffect[]): Promise<void> {
-  let prospectus: Buffer | null | undefined;
   for (const effect of effects) {
     try {
-      if (effect.kind === "prospectus" && prospectus === undefined) prospectus = await loadProspectus(db).catch(() => null);
-      const ctx = await contextFor(db, effect, prospectus ?? null);
+      const ctx = await contextFor(db, effect);
       if (!ctx) continue;
       const email = composeEmail(effect, ctx);
       if (!email) {
-        await recordEvent(db, effect.bookingId, "system", "email_skipped", {
-          email: effect.kind,
-          reason: effect.kind === "prospectus" ? "No prospectus uploaded yet" : "No longer applies",
-        });
+        await recordEvent(db, effect.bookingId, "system", "email_skipped", { email: effect.kind, reason: "No longer applies" });
         continue;
       }
       const sent = await sendEmail({
