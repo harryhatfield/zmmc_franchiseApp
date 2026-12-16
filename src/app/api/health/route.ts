@@ -3,7 +3,6 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/db/client";
 import { env } from "@/lib/env";
 import { getUploads, isStorageConfigured } from "@/lib/storage";
-import packageJson from "../../../../package.json";
 
 export const dynamic = "force-dynamic";
 
@@ -41,7 +40,7 @@ export async function GET() {
   // Storage counts once it is configured; until then only the database decides.
   const ok = db === "ok" && storage !== "error";
   return NextResponse.json(
-    { ok, env: env().APP_ENV, version: packageJson.version, db, storage },
+    { ok, env: env().APP_ENV, db, storage },
     { status: ok ? 200 : 503, headers: { "Cache-Control": "no-store" } },
   );
 }

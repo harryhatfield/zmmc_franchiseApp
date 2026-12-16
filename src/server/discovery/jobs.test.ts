@@ -8,7 +8,7 @@ const sent: { to: string; subject: string; from?: string; attachments?: { filena
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/env", () => ({
-  env: () => ({ NEXT_PUBLIC_APP_URL: "https://staging.zmmc.co.uk", BOOK_PUBLIC_URL: undefined }),
+  env: () => ({ NEXT_PUBLIC_APP_URL: "https://staging.zmmc.co.uk", BOOK_PUBLIC_URL: undefined, AUTH_SECRET: "x".repeat(32) }),
 }));
 vi.mock("@/lib/email/send", async () => {
   const { render } = await import("@react-email/render");
@@ -20,7 +20,7 @@ vi.mock("@/lib/email/send", async () => {
   };
 });
 
-const { book, cancelBooking } = await import("./bookings");
+const { book, cancelBooking, manageToken } = await import("./bookings");
 const { runDiscoveryJobs } = await import("./jobs");
 const { sendDiscoveryEmails } = await import("./emails");
 
@@ -81,7 +81,7 @@ describe("Discovery Day emails", () => {
     expect(c.text).toContain(`Booking ref: ${r.booking.ref}`);
     expect(c.text).toContain("Thanks for agreeing to sign our NDA");
     expect(c.text).toContain("privacy notice https://thezeromilesmeatcompany.co.uk/privacy.html");
-    expect(c.text).toContain(`https://staging.zmmc.co.uk/book/manage/${r.booking.manageToken}`);
+    expect(c.text).toContain(`https://staging.zmmc.co.uk/book/manage/${manageToken(r.booking.id)}`);
     expect(c.text).not.toMatch(/[–—]/);
     const ics = c.attachments?.[0].content.toString() ?? "";
     expect(ics).toContain("DTSTART:20270424T090000Z");

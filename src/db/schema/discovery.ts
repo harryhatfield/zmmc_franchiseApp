@@ -52,8 +52,6 @@ export const discoveryBookings = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     /** Short reference shown in emails. Never used in links. */
     ref: text("ref").notNull().unique(),
-    /** Private manage link token, 32 random bytes, base64url. */
-    manageToken: text("manage_token").notNull().unique(),
     status: discoveryBookingStatusEnum("status").notNull(),
     /** The confirmed or offered day, or the first waiting day. */
     dayId: uuid("day_id")

@@ -1,4 +1,6 @@
-import { randomBytes, randomInt } from "node:crypto";
+import { randomInt } from "node:crypto";
+import { env } from "@/lib/env";
+import { bookingIdFromManageToken, manageTokenFor } from "@/lib/manage-token";
 import { and, asc, eq, inArray, is, lte, ne, sql } from "drizzle-orm";
 import { NeonHttpDatabase } from "drizzle-orm/neon-http";
 import type { Db } from "@/db/connect";
@@ -106,8 +108,9 @@ function newRef(): string {
   return Array.from({ length: 6 }, () => REF_ALPHABET[randomInt(REF_ALPHABET.length)]).join("");
 }
 
-export function newManageToken(): string {
-  return randomBytes(32).toString("base64url");
+/** A booking's private manage link token. Signed, not stored: see lib/manage-token.ts. */
+export function manageToken(bookingId: string): string {
+  return manageTokenFor(bookingId, env().AUTH_SECRET);
 }
 
 /** The active booking for an email, if any. */
@@ -176,7 +179,6 @@ export async function book(db: Db, answers: BookingAnswers, dayIds: string[], no
         email,
         postcode: answers.postcode.trim().toUpperCase(),
         ref: newRef(),
-        manageToken: newManageToken(),
         createdAt: now,
         updatedAt: now,
       };
@@ -222,8 +224,9 @@ function duplicateError(status: Booking["status"], dayDate: string) {
 
 /** The booking for a manage link, or null. */
 export async function bookingByToken(db: Db, token: string): Promise<Booking | null> {
-  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
-  const [b] = await db.select().from(discoveryBookings).where(eq(discoveryBookings.manageToken, token));
+  const id = bookingIdFromManageToken(token, env().AUTH_SECRET);
+  if (!id) return null;
+  const [b] = await db.select().from(discoveryBookings).where(eq(discoveryBookings.id, id));
   return b ?? null;
 }
 

@@ -20,6 +20,7 @@ vi.mock("next/server", async (importOriginal) => ({
 const { GET, POST } = await import("./route");
 const manage = await import("./manage/route");
 const { formToken } = await import("@/server/discovery/spam");
+const { manageToken } = await import("@/server/discovery/bookings");
 const { createTestDb } = await import("@/test/db");
 
 let close: () => Promise<void>;
@@ -110,9 +111,9 @@ describe("manage API", () => {
     expect(wrong.status).toBe(404);
     const byRef = await post(manage.POST, { token: b.ref, action: "cancel" });
     expect(byRef.status).toBe(404);
-    const right = await post(manage.POST, { token: b.manageToken, action: "move", dayId: dayIds[1] });
+    const right = await post(manage.POST, { token: manageToken(b.id), action: "move", dayId: dayIds[1] });
     expect(await right.json()).toEqual({ ok: true, message: "Your booking is now for Saturday, 8 May 2027. We've emailed you the details." });
-    const cancel = await post(manage.POST, { token: b.manageToken, action: "cancel" });
+    const cancel = await post(manage.POST, { token: manageToken(b.id), action: "cancel" });
     expect(await cancel.json()).toEqual({ ok: true, message: "Your booking is cancelled." });
   });
 });
