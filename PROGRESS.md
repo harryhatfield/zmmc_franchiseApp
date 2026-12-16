@@ -30,6 +30,14 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
 - Discovery Days (see the Discovery Days entry below):
   - Read the new email copy not in the handoff (`discovery-day-emails.pdf` from the PR conversation shows every email): the 14, 7 and 1 day reminders, "you've left the waiting list" and "the waiting list has closed".
   - Still from the handoff: parking and arrival notes for Hampton Estate (enter them in admin > Discovery Days > Dates) and a final read of the page copy.
+- Farm supplies (see "Planned: farm supplies" below). Needed before building:
+  - Who supplies and fulfils each item (feed, chicks, hemp bedding, each consumable): does ZMMC take the order and pass it on, or does the order go straight to the supplier? Who is emailed?
+  - Prices and payment: does the farm see prices in the app? Does ZMMC invoice the farm, or does the supplier?
+  - Feed bags: are they 20 kg (50 bags = 1,000 kg a pallet)? One feed type, or several (starter, grower, finisher)?
+  - Feed re-order point: re-order when days left reaches the 14 day lead time plus how many days of buffer?
+  - Order units and pack sizes for hemp bedding (bales?) and each consumable (labels and stickers per roll, boxes per bundle, bags per box).
+  - Can farm staff place orders, or only the owner? Should ZMMC approve an order before it goes to the supplier?
+  - Extra chicks: added to an existing delivery, or a delivery of their own on a chosen date? Any minimum or maximum?
 
 ## Decided
 
@@ -184,3 +192,26 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
   - NDA discloser (Harry, 16/12/2026): Harry Hatfield, harry@thezeromilesmeatcompany.co.uk, on every row of the NDA CSV.
   - Spam: signed form token with a minimum fill time, a hidden field, and Cloudflare Turnstile once keys are set.
   - Admin > **Discovery Days** (`zmmc_admin` and `zmmc_ops`, Harry 16/12/2026): places per date, bookings with search and filters, CSV download (spec section 11 columns), each booking's details and history, cancel for the farmer. NDA queue with the e-signing CSV (four columns) and "mark as sent". Email the waiting list with a preview. Dates: places, open or closed, venue, what3words, arrival notes, times; add a date. Raising places or reopening offers free places straight away.
+
+## Planned: farm supplies
+
+Not started. Open questions are under "Decisions needed from Harry". One shared ordering model (an order with lines, a status of requested, confirmed, delivered or cancelled, and an earliest delivery date from each item's lead time) covers all four, with a ZMMC queue in Admin > Supply orders and an email to whoever fulfils each item.
+
+- [ ] **Feed ordering and stock** (lead time 2 weeks)
+  - Order feed by the pallet (50 bags) or bag. The earliest delivery date offered is 14 days from today.
+  - Stock count: the farm enters what is on hand as full pallets plus loose bags (50 bags a pallet, 20 kg a bag to confirm). A delivery marked received adds to stock.
+  - Daily use: worked out from the change between stock counts, allowing for deliveries in between. Shown once there are at least 3 days of counts.
+  - Days left: stock on hand divided by average daily use over the recent counts. Shown on the feed page and the dashboard.
+  - Re-order advice: "Order feed by DD/MM/YYYY", the date days left reaches the lead time plus the buffer. Amber when within a week of it, red once passed, with a button to order.
+  - Records: every stock count is kept; a wrong count is corrected with a reason (as for mortality).
+- [ ] **Request extra chicks** (lead time 3 months)
+  - Request a number of extra chicks for a date at least 3 months ahead, with a note.
+  - ZMMC confirms or declines. Once confirmed, it shows on the season plan and the delivery schedule.
+- [ ] **Order hemp bedding**
+  - Order by the agreed unit, with a delivery date. Lead time to confirm.
+- [ ] **Order consumables**
+  - Items: swing tag labels, box stickers, meat boxes, blue food grade poly bags. Quantity in each item's pack size.
+  - ZMMC can edit the item list, pack sizes and lead times in Admin > Settings, so new items need no code change.
+- [ ] **Supply orders, ZMMC side**
+  - Admin > Supply orders: every farm's orders, newest first, filter by status, farm and item. Mark confirmed, delivered or cancelled, with a note to the farm.
+  - Emails: a new order to whoever fulfils it; a status change to the farm owner. Every change written to `audit_log`.
