@@ -18,9 +18,15 @@ function hostOf(request: NextRequest): string {
   return (request.headers.get("host") ?? "").split(":")[0].toLowerCase();
 }
 
-/** A redirect within the same host. Relative, so it never depends on how the server sees its own address. */
-function redirectHere(path: string, status: 307 | 308): NextResponse {
-  return new NextResponse(null, { status, headers: { Location: path } });
+/**
+ * A redirect within the same host. Built from the Host header the visitor sent (and the
+ * protocol the proxy in front reports), not from how the server sees its own address, which
+ * behind Hostinger can differ. Next.js refuses relative Location headers here.
+ */
+function redirectHere(request: NextRequest, path: string, status: 307 | 308): NextResponse {
+  const host = request.headers.get("host") ?? request.nextUrl.host;
+  const proto = request.headers.get("x-forwarded-proto")?.split(",")[0].trim() || request.nextUrl.protocol.replace(":", "");
+  return NextResponse.redirect(new URL(path, `${proto}://${host}`), status);
 }
 
 function bookHostResponse(request: NextRequest): NextResponse {
@@ -29,7 +35,7 @@ function bookHostResponse(request: NextRequest): NextResponse {
 
   // Old style /book links on the booking host: send them to the short address.
   if (pathname === "/book" || pathname.startsWith("/book/")) {
-    return redirectHere((pathname.slice("/book".length) || "/") + request.nextUrl.search, 308);
+    return redirectHere(request, (pathname.slice("/book".length) || "/") + request.nextUrl.search, 308);
   }
 
   if (pathname === "/" || /^\/manage\/[^/]+$/.test(pathname)) {
@@ -39,7 +45,7 @@ function bookHostResponse(request: NextRequest): NextResponse {
   }
 
   // Anything else (the login page, the dashboard, the admin) is not on this host.
-  return redirectHere("/", 307);
+  return redirectHere(request, "/", 307);
 }
 
 export function proxy(request: NextRequest) {

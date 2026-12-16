@@ -34,13 +34,20 @@ describe("proxy on the booking host", () => {
   it("keeps the app off the booking host", () => {
     vi.stubEnv("BOOK_HOST", BOOK);
     for (const path of ["/login", "/admin/discovery", "/dashboard", "/api/cron/discovery", "/api/health"]) {
-      expect(location(call(`https://${BOOK}${path}`)), path).toBe("/");
+      expect(location(call(`https://${BOOK}${path}`)), path).toBe(`https://${BOOK}/`);
     }
+  });
+
+  it("redirects to the host and protocol the visitor used, not the server's own address", () => {
+    vi.stubEnv("BOOK_HOST", BOOK);
+    const headers = new Headers({ host: BOOK, "x-forwarded-proto": "https" });
+    const r = proxy(new NextRequest("http://localhost:3000/login", { headers }));
+    expect(location(r)).toBe(`https://${BOOK}/`);
   });
 
   it("sends old /book links to the short address", () => {
     vi.stubEnv("BOOK_HOST", BOOK);
-    expect(location(call(`https://${BOOK}/book/manage/abc123`))).toBe("/manage/abc123");
+    expect(location(call(`https://${BOOK}/book/manage/abc123`))).toBe(`https://${BOOK}/manage/abc123`);
   });
 });
 
