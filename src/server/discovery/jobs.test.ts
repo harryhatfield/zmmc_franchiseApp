@@ -4,7 +4,7 @@ import type { Db } from "@/db/connect";
 import { discoveryBookings, discoveryDays } from "@/db/schema";
 import { createTestDb } from "@/test/db";
 
-const sent: { to: string; subject: string; from?: string; attachments?: { filename: string; content: Buffer }[]; text: string }[] = [];
+const sent: { to: string; subject: string; from?: string; replyTo?: string; attachments?: { filename: string; content: Buffer }[]; text: string }[] = [];
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/env", () => ({
@@ -72,7 +72,22 @@ describe("Discovery Day emails", () => {
   it("confirmation: from the Discovery Days address, details box, NDA note and a calendar invite", async () => {
     const r = await book(db, answers({ ndaWilling: true, readProspectus: false, watchedWebinar: false }), [days[0].id], new Date("2027-03-01T09:00:00Z"));
     await sendDiscoveryEmails(db, r.effects);
-    expect(sent.map((s) => s.subject)).toEqual(["Your Discovery Day place is confirmed: 24 Apr", "Your ZMMC Franchise Prospectus", "Watch our Farmers Weekly webinar"]);
+    expect(sent.map((s) => s.subject)).toEqual([
+      "Your Discovery Day place is confirmed: 24 Apr",
+      `New Discovery Day booking: ${r.booking.fullName}, 24 Apr`,
+      "Your ZMMC Franchise Prospectus",
+      "Watch our Farmers Weekly webinar",
+    ]);
+    // ZMMC hears about every confirmed place; replies go to the farmer.
+    const notice = sent[1];
+    expect(notice.to).toBe("info@thezeromilesmeatcompany.co.uk");
+    expect(notice.replyTo).toBe(r.booking.email);
+    expect(notice.attachments ?? []).toEqual([]);
+    expect(notice.text).toContain(`Booking ref: ${r.booking.ref}`);
+    expect(notice.text).toContain("Phone: 07700 900000");
+    expect(notice.text).toContain("Happy to sign an NDA: Yes");
+    expect(notice.text).toContain(`https://staging.zmmc.co.uk/admin/discovery/${r.booking.id}`);
+    expect(notice.text).not.toMatch(/[–—!]/);
     const c = sent[0];
     expect(c.from).toBe("ZMMC Discovery Days <discoverydays@thezeromilesmeatcompany.co.uk>");
     expect(c.text).toContain("Hi Jane,");
