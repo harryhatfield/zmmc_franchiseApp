@@ -3,6 +3,7 @@ import { render } from "@react-email/render";
 import type { ReactElement } from "react";
 import { Resend } from "resend";
 import { env } from "@/lib/env";
+import { allowedRecipients } from "./recipients";
 
 export type SendEmailInput = {
   to: string | string[];
@@ -21,6 +22,11 @@ let client: Resend | undefined;
 /** The only way the app sends email. */
 export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult> {
   const config = env();
+  const to = allowedRecipients(input.to, config.APP_ENV);
+  if (to.length === 0) {
+    console.info(`[email] Not sent: staging only emails ZMMC. Subject: ${input.subject}`);
+    return { id: null, logged: true };
+  }
   const [html, text] = await Promise.all([
     render(input.react),
     render(input.react, { plainText: true }),
@@ -37,7 +43,7 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
   client ??= new Resend(config.RESEND_API_KEY);
   const payload = {
     from: input.from ?? config.EMAIL_FROM,
-    to: input.to,
+    to,
     replyTo: input.replyTo ?? config.EMAIL_REPLY_TO,
     subject: input.subject,
     html,
