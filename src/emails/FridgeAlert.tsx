@@ -1,4 +1,5 @@
 import { Heading, Section, Text } from "@react-email/components";
+import { FRIDGE_LIMIT_C } from "../lib/slaughter";
 import { EmailLayout, PrimaryButton, bodyText, colours } from "./_layout";
 
 export type FridgeAlertProps = {
@@ -15,7 +16,7 @@ export default function FridgeAlert({ farmName, slaughterDate, readings, url }: 
         Fridge temperature alert
       </Heading>
       <Text style={bodyText}>
-        The fridge at <strong>{farmName}</strong> has risen to 5 °C or above after cooling, for the birds slaughtered on {slaughterDate}.
+        The fridge at <strong>{farmName}</strong> has risen above {FRIDGE_LIMIT_C} °C after cooling, for the birds slaughtered on {slaughterDate}.
       </Text>
       {readings.map((r) => (
         <Text key={r.time} style={{ margin: "0 0 4px" }}>

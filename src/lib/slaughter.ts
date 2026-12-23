@@ -1,8 +1,8 @@
 /**
  * Slaughter day and cold chain rules. Pure functions, unit tested in slaughter.test.ts.
  *
- * Fridge: a reading every 60 minutes until it is below 5 °C, then monitored for any rise.
- * A reading at or above 5 °C after that is an alert.
+ * Fridge: a reading every 60 minutes until it is at 4 °C or below, then monitored for any rise.
+ * A reading above 4 °C after that is an alert.
  */
 
 export const UNFIT_REASON_LABELS = {
@@ -19,7 +19,7 @@ export const UNFIT_REASON_LABELS = {
 export type UnfitReason = keyof typeof UNFIT_REASON_LABELS;
 export const UNFIT_REASONS = Object.keys(UNFIT_REASON_LABELS) as UnfitReason[];
 
-export const FRIDGE_LIMIT_C = 5;
+export const FRIDGE_LIMIT_C = 4;
 export const COOLING_READING_MINUTES = 60;
 
 /** A temperature typed in °C ("3.4", "-1", "3,4") to one decimal place, or an error. */
@@ -41,9 +41,9 @@ export type FridgeStatus = {
   phase: "not_started" | "cooling" | "monitoring";
   /** While cooling: when the next hourly reading is due. */
   nextDueAt: Date | null;
-  /** When the fridge first read below the limit. */
+  /** When the fridge first read at or below the limit. */
   belowLimitAt: Date | null;
-  /** Readings at or above the limit after it had got below: each is an alert. */
+  /** Readings above the limit after it had got down to it: each is an alert. */
   alertIds: string[];
   latest: Reading | null;
 };
@@ -54,11 +54,11 @@ export function fridgeStatus(readings: readonly Reading[]): FridgeStatus {
   const sorted = [...readings].sort((a, b) => time(a.readAt) - time(b.readAt));
   const latest = sorted.at(-1) ?? null;
   if (!latest) return { phase: "not_started", nextDueAt: null, belowLimitAt: null, alertIds: [], latest: null };
-  const firstBelow = sorted.find((r) => r.temperatureC < FRIDGE_LIMIT_C);
+  const firstBelow = sorted.find((r) => r.temperatureC <= FRIDGE_LIMIT_C);
   if (!firstBelow) {
     return { phase: "cooling", nextDueAt: new Date(time(latest.readAt) + COOLING_READING_MINUTES * 60_000), belowLimitAt: null, alertIds: [], latest };
   }
-  const alertIds = sorted.filter((r) => time(r.readAt) > time(firstBelow.readAt) && r.temperatureC >= FRIDGE_LIMIT_C).map((r) => r.id);
+  const alertIds = sorted.filter((r) => time(r.readAt) > time(firstBelow.readAt) && r.temperatureC > FRIDGE_LIMIT_C).map((r) => r.id);
   return { phase: "monitoring", nextDueAt: null, belowLimitAt: new Date(time(firstBelow.readAt)), alertIds, latest };
 }
 

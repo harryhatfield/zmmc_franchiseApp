@@ -108,7 +108,7 @@ describe("slaughter day and cold chain", () => {
     expect(after.birds.find((x) => x.isCurrent && x.unfitReason === "other")?.unfitNote).toBe("Green tinge");
   });
 
-  it("fridge entries add up, and readings flag a rise to 5 °C or more once it has cooled", async () => {
+  it("fridge entries add up, and readings flag a rise above 4 °C once it has cooled", async () => {
     await recordSlaughterRecords(db, staff, {
       slaughterDayId: dayId,
       chills: [
@@ -129,8 +129,8 @@ describe("slaughter day and cold chain", () => {
     expect(view.fridge.phase).toBe("cooling");
     expect(view.readings[1].temperatureC).toBe(7);
 
-    const cold = { id: randomUUID(), readAt: minsAgo(120), temperatureC: 4.1 };
-    const warm = { id: randomUUID(), readAt: minsAgo(60), temperatureC: 5 };
+    const cold = { id: randomUUID(), readAt: minsAgo(120), temperatureC: 4 };
+    const warm = { id: randomUUID(), readAt: minsAgo(60), temperatureC: 4.1 };
     const result = await recordSlaughterRecords(db, staff, { slaughterDayId: dayId, readings: [warm, cold] });
     expect(result.alerts.map((a) => a.id)).toEqual([warm.id]);
     // A resend doesn't alert twice.
