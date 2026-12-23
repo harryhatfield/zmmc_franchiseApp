@@ -1,10 +1,13 @@
 "use server";
 
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { normaliseEmail, signIn } from "@/auth";
 import { getDb } from "@/db/client";
+import { clientIp } from "@/lib/request";
 import { findActiveUserByEmail } from "@/server/data/users";
+import { LIMITS, withinLimit } from "@/server/rate-limit";
 
 const schema = z.object({
   email: z.email("Enter a valid email address.").transform(normaliseEmail),
@@ -16,7 +19,14 @@ export async function requestLoginLink(_prev: LoginState, formData: FormData): P
   const parsed = schema.safeParse({ email: formData.get("email") });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Enter a valid email address." };
 
-  const user = await findActiveUserByEmail(getDb(), parsed.data.email);
+  // Limits apply before the account lookup, so known and unknown addresses are treated the same.
+  const db = getDb();
+  const ip = clientIp(await headers());
+  const ipOk = await withinLimit(db, LIMITS.loginPerIp, ip);
+  const emailOk = await withinLimit(db, LIMITS.loginPerEmail, parsed.data.email);
+  if (!ipOk || !emailOk) return { error: "Too many sign in links have been requested. Wait 15 minutes and try again." };
+
+  const user = await findActiveUserByEmail(db, parsed.data.email);
   if (!user) {
     // Same screen as a real request, and no email, so the form does not reveal who has an account.
     redirect("/login/check-email");

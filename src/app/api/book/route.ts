@@ -7,6 +7,7 @@ import { publicDays } from "@/server/discovery/days";
 import { sendDiscoveryEmails } from "@/server/discovery/emails";
 import { kickDiscoveryJobs } from "@/server/discovery/jobs";
 import { checkFormToken, verifyTurnstile } from "@/server/discovery/spam";
+import { LIMITS, withinLimit } from "@/server/rate-limit";
 
 const json = (body: BookingResponse, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
@@ -38,6 +39,11 @@ export async function POST(request: Request) {
   }
 
   const db = getDb();
+  const ipOk = await withinLimit(db, LIMITS.bookingPerIp, clientIp(request.headers));
+  const emailOk = await withinLimit(db, LIMITS.bookingPerEmail, v.email);
+  if (!ipOk || !emailOk) {
+    return json({ ok: false, error: "Too many booking requests. Please wait an hour and try again, or email us." }, 429);
+  }
   try {
     const result = await book(
       db,

@@ -12,9 +12,9 @@ import { DiscoveryTabs, Notice, PageHead, StatusPill } from "../parts";
 export const metadata: Metadata = { title: "NDA queue" };
 
 export default async function NdaQueuePage({ searchParams }: { searchParams: Promise<{ marked?: string }> }) {
-  await requireZmmcUser();
+  const user = await requireZmmcUser();
   const marked = Number((await searchParams).marked);
-  const rows = await ndaQueue(getDb());
+  const rows = await ndaQueue(getDb(), user);
   const csv = ndaCsv(rows);
   return (
     <div className="space-y-6">

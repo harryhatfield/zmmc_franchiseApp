@@ -7,6 +7,7 @@ import { accounts, sessions, users, verificationTokens } from "@/db/schema";
 import MagicLink from "@/emails/MagicLink";
 import { env } from "@/lib/env";
 import { sendEmail } from "@/lib/email/send";
+import { confirmLinkFor } from "@/lib/sign-in-link";
 import { findActiveUserByEmail } from "@/server/data/users";
 
 export const normaliseEmail = (email: string) => email.trim().toLowerCase();
@@ -38,10 +39,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth(() => {
         maxAge: 24 * 60 * 60,
         normalizeIdentifier: normaliseEmail,
         async sendVerificationRequest({ identifier, url }) {
+          // The email links to our confirm page, never straight to the token address. See lib/sign-in-link.ts.
+          const link = confirmLinkFor(url);
           await sendEmail({
             to: identifier,
             subject: "Your ZMMC sign in link",
-            react: createElement(MagicLink, { url, host: new URL(url).host }),
+            react: createElement(MagicLink, { url: link, host: new URL(link).host }),
           });
         },
       }),

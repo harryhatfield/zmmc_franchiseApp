@@ -5,7 +5,7 @@ The booking site and its admin are part of this app.
 | What | Where |
 | --- | --- |
 | Public booking page | `https://book.thezeromilesmeatcompany.co.uk` (production), `https://staging.zmmc.co.uk/book` (staging) |
-| Farmer's manage link | `.../manage/<token>` on the booking site |
+| Farmer's manage link | `.../manage/<token>` on the booking site. The token is the booking id signed with `AUTH_SECRET` (`src/lib/manage-token.ts`); nothing that opens a booking is stored. Changing `AUTH_SECRET` stops every earlier manage link working |
 | Admin | admin > **Discovery Days** (`/admin/discovery`) on `app.zmmc.co.uk` or staging, for `zmmc_admin` and `zmmc_ops` |
 | Timer | `POST https://app.zmmc.co.uk/api/cron/discovery` every 15 minutes |
 
@@ -62,6 +62,11 @@ Do not change the main website's records.
 send from `discoverydays@thezeromilesmeatcompany.co.uk` with replies to `info@`. If the
 app's Resend API key is restricted to `zmmc.co.uk`, create a sending key that covers both
 domains and replace it in Hostinger.
+
+Every confirmed place (a new booking, an accepted waiting list offer, or a move from the
+waiting list onto a day) also emails ZMMC at `info@` (`DISCOVERY.bookingAlerts` in
+`src/lib/discovery.ts`) with the farmer's answers and a link to the booking in the admin.
+Replying to it writes to the farmer.
 
 ### 4. Turnstile (spam check, optional but recommended)
 

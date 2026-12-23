@@ -1,9 +1,11 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { asc, eq } from "drizzle-orm";
 import type { Db } from "@/db/connect";
 import { discoveryBookings, discoveryDays, discoveryWaitlistDates } from "@/db/schema";
 import { bookingCutoff, offerHoldHours, reminderDue, remindersAlreadyDue } from "@/lib/discovery";
 import { createTestDb } from "@/test/db";
+
+vi.mock("@/lib/env", () => ({ env: () => ({ AUTH_SECRET: "x".repeat(32) }) }));
 import {
   type BookingAnswers,
   BookingError,
@@ -11,6 +13,7 @@ import {
   acceptOffer,
   book,
   bookingByToken,
+  manageToken,
   cancelBooking,
   closeWaitlists,
   closedWaitlistBookingIds,
@@ -88,7 +91,7 @@ describe("Discovery Day booking", () => {
     expect(r.booking).toMatchObject({ status: "confirmed", email: "jane@example.com", postcode: "SO20 6AB", ndaWilling: true });
     expect(r.effects.map((e) => e.kind)).toEqual(["confirmed", "prospectus", "webinar"]);
     expect(r.booking.ref).toMatch(/^[A-Z2-9]{6}$/);
-    expect(r.booking.manageToken).toHaveLength(43);
+    expect(manageToken(r.booking.id)).toHaveLength(65);
     const yes = await book(db, answers(), [days[0].id], MARCH);
     expect(yes.effects.map((e) => e.kind)).toEqual(["confirmed"]);
   });
@@ -227,14 +230,14 @@ describe("Discovery Day booking", () => {
       "This email is already booked on Saturday, 24 April 2027. Use the manage link in your email to change it.",
     );
     await expect(
-      db.insert(discoveryBookings).values({ ...(await status((await book(db, answers(), [days[1].id], MARCH)).booking.id)), id: undefined, ref: "ZZZZZZ", manageToken: "t".repeat(43), email: "dup@example.com" }),
+      db.insert(discoveryBookings).values({ ...(await status((await book(db, answers(), [days[1].id], MARCH)).booking.id)), id: undefined, ref: "ZZZZZZ", email: "dup@example.com" }),
     ).rejects.toThrow();
   });
 
   it("12. a manage link works only with the right token", async () => {
     const r = await book(db, answers(), [days[0].id], MARCH);
-    expect((await bookingByToken(db, r.booking.manageToken))?.id).toBe(r.booking.id);
-    expect(await bookingByToken(db, r.booking.manageToken.replace(/.$/, (c) => (c === "A" ? "B" : "A")))).toBeNull();
+    expect((await bookingByToken(db, manageToken(r.booking.id)))?.id).toBe(r.booking.id);
+    expect(await bookingByToken(db, manageToken(r.booking.id).replace(/.$/, (c) => (c === "A" ? "B" : "A")))).toBeNull();
     expect(await bookingByToken(db, r.booking.ref)).toBeNull();
   });
 

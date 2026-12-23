@@ -11,14 +11,14 @@
 - [x] 6. Auth: magic link, invite only (unknown emails see the same screen, no email sent), role and `farmId` in the session, route protection by group. Needs a real database and Resend key for an end to end check
 - [x] 7. Data access layer with farm scoping and audit logging. Vitest proves a farm user cannot read another farm's data (runs against an in-memory Postgres with the real migration)
 - [x] 8. App shell: branded header, mobile bottom navigation, sign out, dashboard and admin pages showing user, role and farm
-- [~] 9. Deploy: `docs/deploy.md` and `docs/cloudflare.md` written. Neon `staging` and `dev` branches created from `main` (no expiry). **Staging live and verified (06/12/2026)**: `https://staging.zmmc.co.uk/api/health` returns `{"ok":true,"env":"staging","db":"ok","storage":"ok"}` through Cloudflare (Proxied, Full (strict), Always Use HTTPS), and Harry signed in by magic link and landed in admin. Hostinger deploys the `staging` branch on push, using the Neon `staging` branch and its own Resend key ("zmmc-staging v2 (Hostinger)"). **Still open**: farm user sign-in check on staging, then production (`app.zmmc.co.uk`), planned for mid January
+- [~] 9. Deploy: `docs/deploy.md` and `docs/cloudflare.md` written. Neon `staging` and `dev` branches created from `main` (no expiry). **Staging live and verified (06/12/2026)**: `https://staging.zmmc.co.uk/api/health` returns `{"ok":true,"env":"staging","db":"ok","storage":"ok"}` through Cloudflare (Proxied, Full (strict), Always Use HTTPS), and Harry signed in by magic link and landed in admin. Hostinger deploys the `staging` branch on push, using the Neon `staging` branch and its own Resend key ("zmmc-staging v2 (Hostinger)"). **Production live (16/12/2026)**: `https://app.zmmc.co.uk` on Hostinger (server 141.136.34.211), deploys `main` on push, Neon `main`, Resend key "zmmc-production v3 (Hostinger)". The booking site `book.thezeromilesmeatcompany.co.uk` is a parked domain on the same app. A Hostinger cron job calls `/api/cron/discovery` every 15 minutes. Harry signed in on production. **Still open**: farm user sign-in check on production
 - [x] 10. README
 
 Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Playwright checks (login page, signed out redirects, validation, on mobile and desktop).
 
 ## Waiting on Harry
 
-1. **Production web app**: once staging is checked, merge `staging` into `main`; then the production Hostinger app for `app.zmmc.co.uk` (I can create it the same way, with its own Resend key and the Neon `main` credentials).
+1. **Chrome "Dangerous site" warning on app.zmmc.co.uk** (16/12/2026): reported to Google Safe Browsing as a false positive, and zmmc.co.uk verified in Google Search Console (keep the `google-site-verification` TXT record in Cloudflare). Check Search Console > Security issues if the warning is still there after a few days.
 2. **Hampton Estate's own email**: it uses info+surrey@berkshirebroilers.co.uk for now. Change it when Hampton has an address.
 
 ## Decisions needed from Harry
@@ -30,9 +30,22 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
 - Discovery Days (see the Discovery Days entry below):
   - Read the new email copy not in the handoff (`discovery-day-emails.pdf` from the PR conversation shows every email): the 14, 7 and 1 day reminders, "you've left the waiting list" and "the waiting list has closed".
   - Still from the handoff: parking and arrival notes for Hampton Estate (enter them in admin > Discovery Days > Dates) and a final read of the page copy.
-  - Setup for production in `docs/discovery-days.md`: the `book` domain, DNS, Turnstile keys and the timer.
+- Farm supplies (see "Planned: farm supplies" below). Needed before building:
+  - Who supplies and fulfils each item (feed, chicks, hemp bedding, each consumable): does ZMMC take the order and pass it on, or does the order go straight to the supplier? Who is emailed?
+  - Prices and payment: does the farm see prices in the app? Does ZMMC invoice the farm, or does the supplier?
+  - Feed bags: are they 20 kg (50 bags = 1,000 kg a pallet)? One feed type, or several (starter, grower, finisher)?
+  - Feed re-order point: re-order when days left reaches the 14 day lead time plus how many days of buffer?
+  - Order units and pack sizes for hemp bedding (bales?) and each consumable (labels and stickers per roll, boxes per bundle, bags per box).
+  - Can farm staff place orders, or only the owner? Should ZMMC approve an order before it goes to the supplier?
+  - Extra chicks: added to an existing delivery, or a delivery of their own on a chosen date? Any minimum or maximum?
 
 ## Decided
+
+- **Security** (16/12/2026, after a review of database access): production runs as the restricted `zmmc_app` database login (see `docs/deploy.md` section 6), and sign in links (3 per address, 10 per visitor, per 15 minutes), bookings (5 per address, 20 per visitor, per hour) and manage page actions (30 per visitor per 15 minutes) are rate limited. Turnstile is on for the booking site (widget "ZMMC Discovery Days" on book.thezeromilesmeatcompany.co.uk, managed mode, keys in Hostinger) and `app.zmmc.co.uk` is Proxied through Cloudflare (both 16/12/2026). Also done (16/12/2026): manage links are signed with `AUTH_SECRET` rather than stored, so the database holds nothing that opens a booking; `/api/health` no longer shows the version; every Discovery Day admin function checks the user is ZMMC staff itself. Nothing is left open from the review.
+
+- **Releases** (16/12/2026): changes go straight to production. Pull requests go into `main`; `staging` is for larger changes Harry wants to try first.
+
+- **Sign in links** (16/12/2026): the email links to `/login/confirm`, a page with a Sign in button, not straight to the Auth.js callback. The token is used only when the button is pressed (`/api/sign-in`, which checks the request came from our own page), so email scanners cannot use it up, and the emailed address shows no token or email address.
 
 - **Branding**: the brand README (1 September 2026) is the reference: deep teal #0F1818, gold #C9A961, cream #F5ECD5, Cormorant Garamond and Inter. The app already uses these. Logo files are in `main` under `public/brand/brand_assets (logos - colours)/`. The app uses web-sized copies in `public/brand/`: the lockup on the sign-in page, the roundel in the header and emails (registered ® versions), and the roundel without ® for the tab and home-screen icons (too small to read the ®). The word mark text carries ®.
 
@@ -179,3 +192,26 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
   - NDA discloser (Harry, 16/12/2026): Harry Hatfield, harry@thezeromilesmeatcompany.co.uk, on every row of the NDA CSV.
   - Spam: signed form token with a minimum fill time, a hidden field, and Cloudflare Turnstile once keys are set.
   - Admin > **Discovery Days** (`zmmc_admin` and `zmmc_ops`, Harry 16/12/2026): places per date, bookings with search and filters, CSV download (spec section 11 columns), each booking's details and history, cancel for the farmer. NDA queue with the e-signing CSV (four columns) and "mark as sent". Email the waiting list with a preview. Dates: places, open or closed, venue, what3words, arrival notes, times; add a date. Raising places or reopening offers free places straight away.
+
+## Planned: farm supplies
+
+Not started. Open questions are under "Decisions needed from Harry". One shared ordering model (an order with lines, a status of requested, confirmed, delivered or cancelled, and an earliest delivery date from each item's lead time) covers all four, with a ZMMC queue in Admin > Supply orders and an email to whoever fulfils each item.
+
+- [ ] **Feed ordering and stock** (lead time 2 weeks)
+  - Order feed by the pallet (50 bags) or bag. The earliest delivery date offered is 14 days from today.
+  - Stock count: the farm enters what is on hand as full pallets plus loose bags (50 bags a pallet, 20 kg a bag to confirm). A delivery marked received adds to stock.
+  - Daily use: worked out from the change between stock counts, allowing for deliveries in between. Shown once there are at least 3 days of counts.
+  - Days left: stock on hand divided by average daily use over the recent counts. Shown on the feed page and the dashboard.
+  - Re-order advice: "Order feed by DD/MM/YYYY", the date days left reaches the lead time plus the buffer. Amber when within a week of it, red once passed, with a button to order.
+  - Records: every stock count is kept; a wrong count is corrected with a reason (as for mortality).
+- [ ] **Request extra chicks** (lead time 3 months)
+  - Request a number of extra chicks for a date at least 3 months ahead, with a note.
+  - ZMMC confirms or declines. Once confirmed, it shows on the season plan and the delivery schedule.
+- [ ] **Order hemp bedding**
+  - Order by the agreed unit, with a delivery date. Lead time to confirm.
+- [ ] **Order consumables**
+  - Items: swing tag labels, box stickers, meat boxes, blue food grade poly bags. Quantity in each item's pack size.
+  - ZMMC can edit the item list, pack sizes and lead times in Admin > Settings, so new items need no code change.
+- [ ] **Supply orders, ZMMC side**
+  - Admin > Supply orders: every farm's orders, newest first, filter by status, farm and item. Mark confirmed, delivered or cancelled, with a note to the farm.
+  - Emails: a new order to whoever fulfils it; a status change to the farm owner. Every change written to `audit_log`.

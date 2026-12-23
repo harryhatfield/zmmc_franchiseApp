@@ -5,14 +5,25 @@ import { discoveryBookingEvents, discoveryBookings, discoveryDays, discoveryWait
 import { toCsv } from "@/lib/csv";
 import { DISCOVERY, STATUS_LABELS, type DiscoveryStatus, dateList, dateShort, formatDeadline } from "@/lib/discovery";
 import { formatDate, formatDateTime } from "@/lib/format";
-import { type Actor, type Booking, BookingError, type Day, type EmailEffect, inTransaction, offerFreePlaces, recordEvent } from "./bookings";
+import { ForbiddenError } from "@/server/data/errors";
+import { type Actor as StaffActor, canAccessAdminPanel } from "@/server/permissions";
+import { type Booking, BookingError, type Day, type EmailEffect, inTransaction, offerFreePlaces, recordEvent } from "./bookings";
+
+/**
+ * Every function here is for ZMMC staff only. Pages already check the role, and each function
+ * checks again, so a new page that forgets cannot leak farmers' details.
+ */
+function assertStaff(staff: StaffActor): void {
+  if (!canAccessAdminPanel(staff)) throw new ForbiddenError("Discovery Days admin is for ZMMC staff only.");
+}
 
 /* Days */
 
 export type DayTile = Day & { taken: number; confirmed: number; offered: number; people: number; waiting: number };
 
 /** Every day with farms booked (confirmed plus offered), people attending (confirmed) and number waiting. */
-export async function dayTiles(db: Db): Promise<DayTile[]> {
+export async function dayTiles(db: Db, staff: StaffActor): Promise<DayTile[]> {
+  assertStaff(staff);
   const days = await db.select().from(discoveryDays).orderBy(asc(discoveryDays.dayDate));
   const counts = await db
     .select({
@@ -56,11 +67,12 @@ export type DayChanges = {
 };
 
 /** Add a Saturday. */
-export async function addDay(db: Db, dayDate: string, userId: string): Promise<Day> {
+export async function addDay(db: Db, staff: StaffActor, dayDate: string): Promise<Day> {
+  assertStaff(staff);
   if (new Date(`${dayDate}T12:00:00Z`).getUTCDay() !== 6) throw new BookingError("Discovery Days are on Saturdays. Choose a Saturday.");
   const [clash] = await db.select({ id: discoveryDays.id }).from(discoveryDays).where(eq(discoveryDays.dayDate, dayDate));
   if (clash) throw new BookingError("That date is already on the list.");
-  const [day] = await db.insert(discoveryDays).values({ dayDate, updatedBy: userId }).returning();
+  const [day] = await db.insert(discoveryDays).values({ dayDate, updatedBy: staff.userId }).returning();
   return day;
 }
 
@@ -68,13 +80,14 @@ export async function addDay(db: Db, dayDate: string, userId: string): Promise<D
  * Change a day. Locked like a booking, so places never go over capacity. If places open up
  * (more capacity, or reopened), they are offered to the waiting list straight away.
  */
-export async function updateDay(db: Db, dayId: string, changes: DayChanges, userId: string, now = new Date()): Promise<EmailEffect[]> {
+export async function updateDay(db: Db, staff: StaffActor, dayId: string, changes: DayChanges, now = new Date()): Promise<EmailEffect[]> {
+  assertStaff(staff);
   await inTransaction(db, async (tx) => {
     const [day] = await tx.select().from(discoveryDays).where(eq(discoveryDays.id, dayId)).for("update");
     if (!day) throw new BookingError("Day not found.");
     await tx
       .update(discoveryDays)
-      .set({ ...changes, updatedAt: now, updatedBy: userId })
+      .set({ ...changes, updatedAt: now, updatedBy: staff.userId })
       .where(eq(discoveryDays.id, dayId));
   });
   return offerFreePlaces(db, dayId, now);
@@ -132,7 +145,8 @@ function describeEvent(e: { kind: string; detail: Record<string, unknown>; actor
 }
 
 /** The bookings table: search, a day (including anyone waiting for it) and a status. Date order, then booking time. */
-export async function listBookings(db: Db, filter: BookingFilter = {}): Promise<AdminBookingRow[]> {
+export async function listBookings(db: Db, staff: StaffActor, filter: BookingFilter = {}): Promise<AdminBookingRow[]> {
+  assertStaff(staff);
   const conditions = [];
   if (filter.status) conditions.push(eq(discoveryBookings.status, filter.status));
   if (filter.dayId) {
@@ -186,10 +200,11 @@ export async function listBookings(db: Db, filter: BookingFilter = {}): Promise<
 export type BookingEvent = { id: string; at: Date; actor: string; text: string; kind: string };
 
 /** One booking with its full history, newest first. */
-export async function bookingDetail(db: Db, id: string): Promise<{ booking: AdminBookingRow; events: BookingEvent[] } | null> {
+export async function bookingDetail(db: Db, staff: StaffActor, id: string): Promise<{ booking: AdminBookingRow; events: BookingEvent[] } | null> {
+  assertStaff(staff);
   const [row] = await db.select({ id: discoveryBookings.id }).from(discoveryBookings).where(eq(discoveryBookings.id, id));
   if (!row) return null;
-  const [booking] = (await listBookings(db, {})).filter((b) => b.id === id);
+  const [booking] = (await listBookings(db, staff, {})).filter((b) => b.id === id);
   const events = await db
     .select()
     .from(discoveryBookingEvents)
@@ -292,7 +307,8 @@ export function bookingsCsv(rows: readonly AdminBookingRow[]): string {
 /* NDA queue (spec section 10a) */
 
 /** Confirmed or offered farmers who said Yes to the NDA and have not been sent one: date order, then booking time. */
-export async function ndaQueue(db: Db) {
+export async function ndaQueue(db: Db, staff: StaffActor) {
+  assertStaff(staff);
   return db
     .select({ id: discoveryBookings.id, fullName: discoveryBookings.fullName, email: discoveryBookings.email, dayDate: discoveryDays.dayDate, status: discoveryBookings.status })
     .from(discoveryBookings)
@@ -308,7 +324,8 @@ export function ndaCsv(rows: readonly { fullName: string; email: string }[]): st
 }
 
 /** Mark the listed farmers as sent, skipping any who no longer qualify. Returns how many were marked. */
-export async function markNdasSent(db: Db, ids: string[], actor: Actor, now = new Date()): Promise<number> {
+export async function markNdasSent(db: Db, staff: StaffActor, ids: string[], now = new Date()): Promise<number> {
+  assertStaff(staff);
   if (!ids.length) return 0;
   const marked = await db
     .update(discoveryBookings)
@@ -322,15 +339,16 @@ export async function markNdasSent(db: Db, ids: string[], actor: Actor, now = ne
       ),
     )
     .returning({ id: discoveryBookings.id });
-  for (const m of marked) await recordEvent(db, m.id, actor, "nda_sent");
+  for (const m of marked) await recordEvent(db, m.id, `admin:${staff.userId}`, "nda_sent");
   return marked.length;
 }
 
 /** Put one farmer back in the NDA queue, if an NDA needs sending again. */
-export async function clearNdaSent(db: Db, id: string, actor: Actor): Promise<void> {
+export async function clearNdaSent(db: Db, staff: StaffActor, id: string): Promise<void> {
+  assertStaff(staff);
   const [b] = await db.update(discoveryBookings).set({ ndaSentAt: null }).where(eq(discoveryBookings.id, id)).returning({ id: discoveryBookings.id });
   if (!b) throw new BookingError("Booking not found.");
-  await recordEvent(db, id, actor, "nda_cleared");
+  await recordEvent(db, id, `admin:${staff.userId}`, "nda_cleared");
 }
 
 /* Waiting list email (EMAILS.md section 10) */
@@ -343,7 +361,7 @@ export const WAITLIST_BODY = `Thanks for your patience on the waiting list for {
 If one of these suits you, use the button below to move across. Otherwise we'll keep your place on the waiting list and email you if a place opens up.`;
 
 /** Everyone waiting, or one day's list, in the order they joined. */
-export async function waitlistRecipients(db: Db, dayId?: string): Promise<AdminBookingRow[]> {
-  const rows = await listBookings(db, { status: "waitlist", dayId });
+export async function waitlistRecipients(db: Db, staff: StaffActor, dayId?: string): Promise<AdminBookingRow[]> {
+  const rows = await listBookings(db, staff, { status: "waitlist", dayId });
   return rows.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
 }

@@ -57,7 +57,7 @@ Do not swap any of these without asking.
 | Staging | https://staging.zmmc.co.uk | `staging` | `staging` |
 | Local | http://localhost:3000 | any | `dev` |
 
-Work happens on feature branches, merged to `staging`, tested, then merged to `main`.
+Work happens on feature branches. Since 16/12/2026 (Harry) changes go straight to production: open pull requests into `main`. `staging` is kept for larger changes Harry wants to try first.
 In the growing season, nothing deploys to production Monday to Wednesday:
 Tuesday is slaughter day and Wednesday is delivery day.
 
@@ -108,7 +108,8 @@ values.
 ### 5.1 Neon
 
 **In code**
-- `src/db/client.ts`: Drizzle with the `@neondatabase/serverless` driver using `DATABASE_URL`.
+- `src/db/client.ts`: Drizzle over node-postgres (`pg`) by default, or the `@neondatabase/serverless` HTTPS driver with `DATABASE_DRIVER=http`, using `DATABASE_URL`.
+- In production the app connects as the restricted `zmmc_app` login, not the owner. Run `npm run db:app-role` after every migration, and add any table new code deletes from to `DELETABLE` in `src/db/app-role.ts` (see `docs/deploy.md` section 6).
 - `drizzle.config.ts`: points at `DATABASE_URL_UNPOOLED`, schema in `src/db/schema/`, migrations in `drizzle/`.
 - npm scripts: `db:generate`, `db:migrate`, `db:studio`, `db:seed`.
 - Migrations are SQL files committed to the repo. Never use `drizzle-kit push` against staging or production.
@@ -164,7 +165,7 @@ important.
 **In code**
 - `package.json` scripts: `build` = `next build`, `start` = `next start -p ${PORT:-3000}`.
 - `"engines": { "node": ">=22 <23" }`.
-- Health check route `GET /api/health`: returns `{ ok: true, env, version, db: "ok" }` after a trivial database query.
+- Health check route `GET /api/health`: returns `{ ok: true, env, db: "ok", storage: "ok" }` (no version number: it is public) after a trivial database query.
 - No background jobs in Phase 1a. Scheduled work (alerts, reminders) comes later through an external scheduler calling a protected route.
 
 **Harry does**
@@ -237,7 +238,7 @@ admin settings, default 7%).
 ## 9. Working rules for Claude Code
 
 - Never commit secrets. If one is committed by mistake, stop and tell Harry so the key can be rotated.
-- Small, reviewable commits with clear messages. Open pull requests into `staging`.
+- Small, reviewable commits with clear messages. Open pull requests into `main` (see section 3).
 - Every server action validates input with Zod and checks role and `farm_id`.
 - Write a Vitest test for every permission rule in section 6.
 - Keep `README.md` current: local setup, scripts, how to deploy.

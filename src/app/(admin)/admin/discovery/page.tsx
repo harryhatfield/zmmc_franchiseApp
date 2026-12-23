@@ -16,15 +16,15 @@ const STATUSES = Object.keys(STATUS_LABELS) as DiscoveryStatus[];
 type Search = { q?: string; day?: string; status?: string };
 
 export default async function DiscoveryAdminPage({ searchParams }: { searchParams: Promise<Search> }) {
-  await requireZmmcUser();
+  const user = await requireZmmcUser();
   kickDiscoveryJobs();
   const s = await searchParams;
   const db = getDb();
-  const tiles = await dayTiles(db);
+  const tiles = await dayTiles(db, user);
   const dayId = tiles.some((t) => t.id === s.day) ? s.day : undefined;
   const status = STATUSES.includes(s.status as DiscoveryStatus) ? (s.status as DiscoveryStatus) : undefined;
   const q = s.q?.trim().slice(0, 100) || undefined;
-  const [rows, nda] = await Promise.all([listBookings(db, { q, dayId, status }), ndaQueue(db)]);
+  const [rows, nda] = await Promise.all([listBookings(db, user, { q, dayId, status }), ndaQueue(db, user)]);
   const exportQuery = new URLSearchParams(Object.entries({ q, day: dayId, status }).filter(([, v]) => v) as [string, string][]).toString();
 
   return (

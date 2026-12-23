@@ -14,6 +14,8 @@ import {
 } from "@/server/discovery/bookings";
 import { dayById } from "@/server/discovery/days";
 import { sendDiscoveryEmails } from "@/server/discovery/emails";
+import { clientIp } from "@/lib/request";
+import { LIMITS, withinLimit } from "@/server/rate-limit";
 
 const json = (body: ManageResponse, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
@@ -30,6 +32,9 @@ export async function POST(request: Request) {
   const v = parsed.data;
 
   const db = getDb();
+  if (!(await withinLimit(db, LIMITS.managePerIp, clientIp(request.headers)))) {
+    return json({ ok: false, error: "Too many requests. Please wait a few minutes and try again." }, 429);
+  }
   const booking = await bookingByToken(db, v.token);
   if (!booking) return json({ ok: false, error: "This link is not valid. Please use the link in your latest email." }, 404);
 

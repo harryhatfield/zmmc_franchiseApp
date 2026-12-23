@@ -26,12 +26,12 @@ export default async function BookingViewPage({
   params: Promise<{ bookingId: string }>;
   searchParams: Promise<{ done?: string }>;
 }) {
-  await requireZmmcUser();
+  const user = await requireZmmcUser();
   const { bookingId } = await params;
   const doneKey = (await searchParams).done ?? "";
   const notice = Object.hasOwn(NOTICES, doneKey) ? NOTICES[doneKey] : undefined;
   if (!/^[0-9a-f-]{36}$/i.test(bookingId)) notFound();
-  const found = await bookingDetail(getDb(), bookingId);
+  const found = await bookingDetail(getDb(), user, bookingId);
   if (!found) notFound();
   const { booking: b, events } = found;
   const fields: [string, React.ReactNode][] = [

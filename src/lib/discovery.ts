@@ -11,6 +11,8 @@ export const DISCOVERY = {
   from: "ZMMC Discovery Days <discoverydays@thezeromilesmeatcompany.co.uk>",
   replyTo: "info@thezeromilesmeatcompany.co.uk",
   contact: "info@thezeromilesmeatcompany.co.uk",
+  /** Told about every confirmed place (Harry, 16/12/2026). */
+  bookingAlerts: "info@thezeromilesmeatcompany.co.uk",
   /** For farmers who are curious but not ready to book. */
   visits: "harry@thezeromilesmeatcompany.co.uk",
   webinarUrl: "https://thezeromilesmeatcompany.co.uk/regenerative-farming/",

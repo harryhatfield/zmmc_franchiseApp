@@ -12,6 +12,11 @@ export function manageUrl(token: string): string {
   return `${bookUrl()}/manage/${token}`;
 }
 
+/** A booking's page in the admin, on the app's host (ZMMC sign in needed). */
+export function adminBookingUrl(bookingId: string): string {
+  return `${env().NEXT_PUBLIC_APP_URL.replace(/\/$/, "")}/admin/discovery/${bookingId}`;
+}
+
 /** An absolute address for a public file, on the booking site's host. */
 export function assetUrl(path: string): string {
   return new URL(path, `${bookUrl()}/`).toString();

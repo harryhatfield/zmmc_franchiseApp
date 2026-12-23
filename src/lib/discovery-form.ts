@@ -54,10 +54,10 @@ export type BookingResponse =
   | { ok: false; error: string };
 
 export const manageRequest = z.discriminatedUnion("action", [
-  z.object({ token: z.string().max(64), action: z.literal("accept") }),
-  z.object({ token: z.string().max(64), action: z.literal("decline") }),
-  z.object({ token: z.string().max(64), action: z.literal("cancel") }),
-  z.object({ token: z.string().max(64), action: z.literal("move"), dayId: z.uuid() }),
+  z.object({ token: z.string().max(100), action: z.literal("accept") }),
+  z.object({ token: z.string().max(100), action: z.literal("decline") }),
+  z.object({ token: z.string().max(100), action: z.literal("cancel") }),
+  z.object({ token: z.string().max(100), action: z.literal("move"), dayId: z.uuid() }),
 ]);
 
 export type ManageRequest = z.input<typeof manageRequest>;

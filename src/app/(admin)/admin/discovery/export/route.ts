@@ -6,11 +6,11 @@ import { requireZmmcUser } from "@/server/session";
 
 /** Every booking matching the page's filters, with every field (spec section 11). */
 export async function GET(request: Request) {
-  await requireZmmcUser();
+  const user = await requireZmmcUser();
   const p = new URL(request.url).searchParams;
   const status = p.get("status");
   const day = p.get("day");
-  const rows = await listBookings(getDb(), {
+  const rows = await listBookings(getDb(), user, {
     q: p.get("q")?.slice(0, 100) || undefined,
     dayId: day && /^[0-9a-f-]{36}$/i.test(day) ? day : undefined,
     status: status && status in STATUS_LABELS ? (status as DiscoveryStatus) : undefined,
