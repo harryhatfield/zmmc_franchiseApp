@@ -82,6 +82,12 @@ Repeat step 3 with branch `staging`, domain `staging.zmmc.co.uk`, `APP_ENV=stagi
 `staging` branch connection strings and its own `AUTH_SECRET`. Leave `BOOK_HOST` and
 `BOOK_PUBLIC_URL` empty on staging so the booking page is served at `/book`.
 
+Staging differs from production in two ways:
+- It runs waiting migrations itself when it starts, and only if it is connected to the staging database
+  (`src/db/staging.ts`). The runtime log says "Database up to date". Production migrations are still run by hand.
+- It only emails addresses at `thezeromilesmeatcompany.co.uk` (`src/lib/email/recipients.ts`), so tests cannot
+  reach farms or customers.
+
 ## 5. Cloudflare
 
 1. Confirm `zmmc.co.uk` is an active zone.

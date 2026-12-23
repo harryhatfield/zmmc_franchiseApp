@@ -15,6 +15,8 @@ export const LIMITS = {
   bookingPerEmail: { name: "book-email", max: 5, windowSeconds: 60 * 60 },
   /** Booking form posts from one visitor. */
   bookingPerIp: { name: "book-ip", max: 20, windowSeconds: 60 * 60 },
+  /** Slaughter Assist set-up codes tried from one visitor. */
+  pairPerIp: { name: "pair-ip", max: 10, windowSeconds: 15 * 60 },
   /** Manage page actions (cancel, move, accept) from one visitor. */
   managePerIp: { name: "manage-ip", max: 30, windowSeconds: 15 * 60 },
 } satisfies Record<string, Limit>;

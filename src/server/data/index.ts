@@ -10,6 +10,7 @@ export * from "./users";
 export * from "./sales";
 export * from "./packaging";
 export * from "./slaughter";
+export * from "./assist";
 export * from "./standing-orders";
 export * from "./network";
 export * from "./fees";

@@ -193,6 +193,14 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
   - Spam: signed form token with a minimum fill time, a hidden field, and Cloudflare Turnstile once keys are set.
   - Admin > **Discovery Days** (`zmmc_admin` and `zmmc_ops`, Harry 16/12/2026): places per date, bookings with search and filters, CSV download (spec section 11 columns), each booking's details and history, cancel for the farmer. NDA queue with the e-signing CSV (four columns) and "mark as sent". Email the waiting list with a preview. Dates: places, open or closed, venue, what3words, arrival notes, times; add a date. Raising places or reopening offers free places straight away.
 
+## Slaughter Assist (on staging, not yet on the live app)
+
+- [x] **Stage 1: slaughter-man** (Harry, 23/12/2026; Vitest: 334 tests in total; two-iPad walkthrough in Chrome). Migration `0016_slaughter_assist`.
+  - Owner sets up iPads and names at `/slaughter/assist`. Staff tap a name, no sign in. Farm CPH in Settings.
+  - Stunner check, FCI with mortality and DOA, five cone timers (90 seconds), rejects with class 2 or 3, undo, finish.
+  - Works without a signal, and several iPads share one count.
+- [ ] **Stage 2:** evisceration and clean room. **Stage 3:** packing records and the inspector's report. **Stage 4:** van.
+
 ## Planned: farm supplies
 
 Not started. Open questions are under "Decisions needed from Harry". One shared ordering model (an order with lines, a status of requested, confirmed, delivered or cancelled, and an earliest delivery date from each item's lead time) covers all four, with a ZMMC queue in Admin > Supply orders and an email to whoever fulfils each item.

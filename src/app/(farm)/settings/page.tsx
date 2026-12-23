@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { FarmProfileFields } from "@/components/FarmProfileFields";
-import { ActionForm, SelectField } from "@/components/forms";
+import { ActionForm, Field, SelectField } from "@/components/forms";
 import { SignedInAs } from "@/components/AppShell";
 import { cardClass } from "@/components/ui";
 import { getDb } from "@/db/client";
@@ -48,6 +48,7 @@ export default async function SettingsPage() {
             <p className="mb-4 text-sm text-muted">How ZMMC contacts the farm.</p>
             <ActionForm action={updateFarmProfileAction} submitLabel="Save details" className="space-y-4">
               <FarmProfileFields farm={farm} />
+              <Field label="CPH number (optional)" name="cph" defaultValue={farm.cph ?? ""} hint="County parish holding, for example 12/345/6789. Shown on the food chain information." inputMode="numeric" />
             </ActionForm>
           </>
         ) : (

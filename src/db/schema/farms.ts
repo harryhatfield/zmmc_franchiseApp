@@ -15,6 +15,8 @@ export const farms = pgTable("farms", {
   status: farmStatusEnum("status").notNull().default("onboarding"),
   // ISO weekday the farm slaughters on: 1 = Monday ... 7 = Sunday. Tuesday by default; set by the farm.
   slaughterWeekday: integer("slaughter_weekday").notNull().default(2),
+  // County parish holding number, "12/345/6789". Shown on the food chain information.
+  cph: text("cph"),
   contactName: text("contact_name"),
   contactEmail: text("contact_email"),
   contactPhone: text("contact_phone"),

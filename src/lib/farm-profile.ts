@@ -32,6 +32,12 @@ export function normalisePostcode(value: string): string | null {
   return `${compact.slice(0, -3)} ${compact.slice(-3)}`;
 }
 
+/** County parish holding number: "12/345/6789", however it was typed. */
+export function parseCph(value: string): string | null {
+  const digits = value.replace(/[\s/-]/g, "");
+  return /^\d{9}$/.test(digits) ? `${digits.slice(0, 2)}/${digits.slice(2, 5)}/${digits.slice(5)}` : null;
+}
+
 export const FARM_STATUS_LABELS = {
   onboarding: "Onboarding",
   active: "Active",

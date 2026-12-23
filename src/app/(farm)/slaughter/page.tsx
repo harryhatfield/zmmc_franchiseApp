@@ -8,7 +8,7 @@ import { todayInLondon } from "@/lib/dates";
 import { formatDateWithDay } from "@/lib/format";
 import { comingWeeks, getCurrentSeason, listBatches, listSlaughterDays } from "@/server/data";
 import { ComingWeeks } from "@/components/orders/ComingWeeks";
-import { canViewFinancials } from "@/server/permissions";
+import { canManageFarmSettings, canViewFinancials } from "@/server/permissions";
 import { requireFarmUser } from "@/server/session";
 import { createSlaughterDayAction } from "./actions";
 
@@ -28,6 +28,13 @@ export default async function SlaughterPage() {
       <div>
         <h1 className="font-serif text-3xl font-semibold text-teal">Slaughter</h1>
         <p className="mt-1 text-muted">Each bird as it is slaughtered, any unfit for consumption, and the cold chain: birds into the fridge and its temperature.</p>
+        {canManageFarmSettings(user, user.farmId) ? (
+          <p className="mt-2">
+            <Link href="/slaughter/assist" className={linkClass}>
+              Set up iPads for Slaughter Assist
+            </Link>
+          </p>
+        ) : null}
       </div>
 
       <section aria-labelledby="on-order" className="space-y-2">

@@ -96,6 +96,15 @@ Farm users are pinned to their own `farm_id` in `src/server/data/scope.ts`, what
 page asks for. ZMMC staff can open any farm, and each access writes to `audit_log`.
 Route group layouts send farm users to `/dashboard` and ZMMC staff to `/admin`.
 
+## Slaughter Assist
+
+`/assist` is the iPad app for slaughter day. The farm owner sets up iPads and names at `/slaughter/assist`.
+An iPad signs in with a one-time code and then holds its own cookie, which only `/api/assist` accepts.
+Every tap is an event with its own id (`src/lib/assist.ts`), kept on the iPad until the server has it, so a
+resend changes nothing. `src/server/data/assist.ts` holds the rules: no bird before the stunner check and the
+FCI, 90 seconds of bleeding, one bird per cone, one exit per bird. `public/assist-sw.js` keeps the page on the
+iPad so it opens without a signal.
+
 ## Deploying
 
 See [`docs/deploy.md`](docs/deploy.md) (Hostinger, Neon, Resend, Cloudflare, migrations)

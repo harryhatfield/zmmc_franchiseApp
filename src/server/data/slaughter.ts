@@ -1,7 +1,8 @@
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Db } from "@/db/connect";
-import { batches, chillEntries, farms, fridgeReadings, seasons, slaughterBirds, slaughterDays, users } from "@/db/schema";
+import { batches, chillEntries, coneFills, farms, fridgeReadings, seasons, slaughterBirds, slaughterDays, slaughterPeople, users } from "@/db/schema";
 import { isIsoDate } from "@/lib/dates";
+import { REJECT_REASONS, type RejectReason, wasteClass } from "@/lib/assist";
 import { UNFIT_REASONS, type UnfitReason, fridgeStatus, isAlertReading, slaughterSummary } from "@/lib/slaughter";
 import { type Actor, canViewSeason, isZmmcRole } from "../permissions";
 import { NotFoundError, ValidationError, isUniqueViolation } from "./errors";
@@ -102,10 +103,11 @@ export async function getSlaughterDay(db: Db, actor: Actor, dayId: string, farmI
       unfitNote: slaughterBirds.unfitNote,
       isCurrent: slaughterBirds.isCurrent,
       correctionReason: slaughterBirds.correctionReason,
-      byName: by,
+      byName: sql<string>`coalesce(${slaughterPeople.name}, ${users.name}, ${users.email})`,
     })
     .from(slaughterBirds)
     .innerJoin(users, eq(users.id, slaughterBirds.createdBy))
+    .leftJoin(slaughterPeople, eq(slaughterPeople.id, slaughterBirds.personId))
     .where(eq(slaughterBirds.slaughterDayId, day.id))
     .orderBy(asc(slaughterBirds.slaughteredAt));
   const chills = await db
@@ -240,6 +242,16 @@ export async function removeSlaughterRecord(db: Db, actor: Actor, input: { kind:
     .update(table)
     .set({ isCurrent: false, correctedBy: actor.userId, correctedAt: new Date(), correctionReason: reason.slice(0, 500) })
     .where(eq(table.id, input.id));
+  // A bird from Slaughter Assist: its cone filling goes with it, or it would show as still in the cone.
+  if (input.kind === "bird") {
+    const [bird] = await db.select({ fillId: slaughterBirds.coneFillId }).from(slaughterBirds).where(eq(slaughterBirds.id, input.id));
+    if (bird?.fillId) {
+      await db
+        .update(coneFills)
+        .set({ isCurrent: false, correctedBy: actor.userId, correctedAt: new Date(), correctionReason: reason.slice(0, 500) })
+        .where(and(eq(coneFills.id, bird.fillId), eq(coneFills.isCurrent, true)));
+    }
+  }
 }
 
 /**
@@ -257,14 +269,16 @@ export async function correctBird(
   const reason = input.fit ? null : (input.unfitReason ?? null);
   if (!input.fit && (!reason || !UNFIT_REASONS.includes(reason))) throw new ValidationError("Choose why the bird is unfit.");
   if (reason === "other" && !input.unfitNote?.trim()) throw new ValidationError("Add a note saying why the bird is unfit.");
+  // Birds from Slaughter Assist keep their cone, bleed time and who tapped; a reject has a waste class.
+  const waste = bird.coneFillId && reason ? wasteClass(REJECT_REASONS.some((r) => r.value === reason) ? (reason as RejectReason) : "other", false) : null;
   const result = await db.execute(sql`
     with old as (
       update ${slaughterBirds} set is_current = false, corrected_by = ${actor.userId}, corrected_at = now(),
         correction_reason = ${input.fit ? "Changed to fit" : "Changed to unfit"}
-      where id = ${bird.id} and is_current returning slaughtered_at
+      where id = ${bird.id} and is_current returning slaughtered_at, cone_fill_id, bled_out_at, person_id, device_id
     )
-    insert into ${slaughterBirds} (id, farm_id, slaughter_day_id, slaughtered_at, fit, unfit_reason, unfit_note, created_by)
-    select gen_random_uuid(), ${day.farmId}, ${day.id}, slaughtered_at, ${input.fit}, ${reason}::unfit_reason, ${input.unfitNote?.trim().slice(0, 500) || null}, ${actor.userId} from old
+    insert into ${slaughterBirds} (id, farm_id, slaughter_day_id, slaughtered_at, fit, unfit_reason, unfit_note, cone_fill_id, bled_out_at, waste_class, person_id, device_id, created_by)
+    select gen_random_uuid(), ${day.farmId}, ${day.id}, slaughtered_at, ${input.fit}, ${reason}::unfit_reason, ${input.unfitNote?.trim().slice(0, 500) || null}, cone_fill_id, bled_out_at, ${waste}::int, person_id, device_id, ${actor.userId} from old
     returning id
   `);
   const rows = (Array.isArray(result) ? result : (result as { rows: unknown[] }).rows) as { id: string }[];

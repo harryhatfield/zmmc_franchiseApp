@@ -294,6 +294,7 @@ const farmProfileSchema = z.object({
   addressLine2: z.string().max(200).optional(),
   town: z.string({ error: "Enter the town." }).max(120),
   postcode: z.string({ error: "Enter the postcode." }).max(10),
+  cph: z.string().max(20).optional(),
 });
 
 export async function updateFarmProfileAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -301,7 +302,7 @@ export async function updateFarmProfileAction(_prev: ActionState, formData: Form
   const parsed = farmProfileSchema.safeParse(formObject(formData));
   if (!parsed.success) return zodError(parsed.error);
   try {
-    await updateFarmProfile(getDb(), user, parsed.data);
+    await updateFarmProfile(getDb(), user, { ...parsed.data, cph: formData.has("cph") ? (parsed.data.cph ?? null) : undefined });
   } catch (error) {
     return actionError(error);
   }

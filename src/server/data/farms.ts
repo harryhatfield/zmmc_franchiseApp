@@ -2,7 +2,7 @@ import { asc, eq, sql } from "drizzle-orm";
 import type { Db } from "@/db/connect";
 import { farms, users } from "@/db/schema";
 import type { Role } from "@/db/schema/enums";
-import { missingFarmProfile, normalisePostcode } from "@/lib/farm-profile";
+import { missingFarmProfile, normalisePostcode, parseCph } from "@/lib/farm-profile";
 import {
   type Actor,
   canAccessAdminPanel,
@@ -184,7 +184,16 @@ export type FarmProfileInput = {
   addressLine2?: string | null;
   town: string;
   postcode: string;
+  /** Left as it is when not given. */
+  cph?: string | null;
 };
+
+function normaliseCph(value: string | null): string | null {
+  if (!value?.trim()) return null;
+  const cph = parseCph(value);
+  if (!cph) throw new ValidationError("Enter the CPH as nine numbers, for example 12/345/6789.");
+  return cph;
+}
 
 /** The farm's contact details and address: the farm owner, or ZMMC staff. All but address line 2 are required. */
 export async function updateFarmProfile(db: Db, actor: Actor, input: FarmProfileInput): Promise<Farm> {
@@ -201,9 +210,10 @@ export async function updateFarmProfile(db: Db, actor: Actor, input: FarmProfile
   };
   if (input.postcode.trim() && !values.postcode) throw new ValidationError("Enter a valid UK postcode.");
   if (values.contactPhone && !/^[0-9+()\s-]{7,40}$/.test(values.contactPhone)) throw new ValidationError("Enter a valid phone number.");
+  const cph = input.cph === undefined ? undefined : normaliseCph(input.cph);
   const missing = missingFarmProfile(values);
   if (missing.length) throw new ValidationError(`Fill in: ${missing.join(", ").toLowerCase()}.`);
-  const [farm] = await db.update(farms).set(values).where(eq(farms.id, scoped)).returning();
+  const [farm] = await db.update(farms).set({ ...values, cph }).where(eq(farms.id, scoped)).returning();
   if (!farm) throw new NotFoundError("Farm not found.");
   return farm;
 }

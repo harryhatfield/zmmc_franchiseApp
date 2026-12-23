@@ -113,6 +113,13 @@
       "when": 1797425015756,
       "tag": "0015_signed_manage_links",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798054805381,
+      "tag": "0016_slaughter_assist",
+      "breakpoints": true
     }
   ]
 }

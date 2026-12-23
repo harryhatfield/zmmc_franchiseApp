@@ -1,8 +1,10 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, date, index, integer, numeric, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, date, index, integer, numeric, pgTable, type AnyPgColumn, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { users } from "./auth";
 import { unfitReasonEnum } from "./enums";
 import { farms } from "./farms";
+import { coneFills, farmDevices, slaughterPeople } from "./assist";
+import { correction, correctionComplete } from "./corrections";
 import { batches, seasons } from "./operations";
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -18,17 +20,6 @@ const slaughterDayId = () =>
   uuid("slaughter_day_id")
     .notNull()
     .references(() => slaughterDays.id);
-// Food safety records: never hard deleted. An entry made in error is marked not current,
-// with who, when and why. Ids are made on the phone, so a resend is stored once.
-const correction = () => ({
-  isCurrent: boolean("is_current").notNull().default(true),
-  correctedBy: text("corrected_by").references(() => users.id),
-  correctedAt: timestamp("corrected_at", { withTimezone: true }),
-  correctionReason: text("correction_reason"),
-});
-const correctionComplete = (name: string, t: { isCurrent: unknown; correctedBy: unknown; correctedAt: unknown; correctionReason: unknown }) =>
-  check(name, sql`${t.isCurrent} or (${t.correctedBy} is not null and ${t.correctedAt} is not null and ${t.correctionReason} is not null)`);
-
 /** A day birds from a batch are slaughtered. Its cold chain record hangs off it. */
 export const slaughterDays = pgTable(
   "slaughter_days",
@@ -42,6 +33,9 @@ export const slaughterDays = pgTable(
     date: date("date").notNull(),
     finishedAt: timestamp("finished_at", { withTimezone: true }),
     finishedBy: text("finished_by").references(() => users.id),
+    // From Slaughter Assist: who finished, and why the bird count did not add up, if it did not.
+    finishedPersonId: uuid("finished_person_id").references((): AnyPgColumn => slaughterPeople.id),
+    finishNote: text("finish_note"),
     notes: text("notes"),
     createdAt: createdAt(),
     createdBy: createdBy(),
@@ -64,6 +58,14 @@ export const slaughterBirds = pgTable(
     fit: boolean("fit").notNull().default(true),
     unfitReason: unfitReasonEnum("unfit_reason"),
     unfitNote: text("unfit_note"),
+    // From Slaughter Assist (empty for birds tapped on the Slaughter page). slaughtered_at is the neck cut.
+    coneFillId: uuid("cone_fill_id").references((): AnyPgColumn => coneFills.id),
+    bledOutAt: timestamp("bled_out_at", { withTimezone: true }),
+    // Animal by-product class of a rejected bird: 2 (signs of disease, or the FSA vet's instruction) or 3.
+    wasteClass: integer("waste_class"),
+    vetInstructed: boolean("vet_instructed"),
+    personId: uuid("person_id").references((): AnyPgColumn => slaughterPeople.id),
+    deviceId: uuid("device_id").references((): AnyPgColumn => farmDevices.id),
     ...correction(),
     createdAt: createdAt(),
     createdBy: createdBy(),
@@ -72,6 +74,10 @@ export const slaughterBirds = pgTable(
     index("slaughter_birds_farm_id_idx").on(t.farmId),
     index("slaughter_birds_day_idx").on(t.slaughterDayId, t.slaughteredAt),
     check("slaughter_birds_unfit_has_reason", sql`${t.fit} = (${t.unfitReason} is null)`),
+    // One current bird per cone filling, whichever iPad took it out.
+    uniqueIndex("slaughter_birds_one_per_fill_uq").on(t.coneFillId).where(sql`${t.isCurrent}`),
+    check("slaughter_birds_bled_90_seconds", sql`${t.bledOutAt} is null or ${t.bledOutAt} >= ${t.slaughteredAt} + interval '90 seconds'`),
+    check("slaughter_birds_waste_class", sql`${t.wasteClass} is null or (${t.wasteClass} in (2, 3) and not ${t.fit})`),
     correctionComplete("slaughter_birds_correction_complete", t),
   ],
 );

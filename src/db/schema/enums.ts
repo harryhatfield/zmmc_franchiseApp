@@ -29,6 +29,10 @@ export const unfitReasonEnum = pgEnum("unfit_reason", [
   "other",
 ]);
 
+/** Slaughter Assist: checks made before and during slaughter. */
+export const slaughterCheckEnum = pgEnum("slaughter_check", ["stunner_ok", "stunner_fault", "fci"]);
+export const stunnerUnitEnum = pgEnum("stunner_unit", ["main", "backup"]);
+
 /** How often a customer's planned order repeats: a one-off, every week, or every two weeks. */
 export const orderFrequencyEnum = pgEnum("order_frequency", ["once", "weekly", "fortnightly"]);
 

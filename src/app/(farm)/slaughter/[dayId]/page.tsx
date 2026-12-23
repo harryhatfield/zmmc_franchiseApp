@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ActionForm } from "@/components/forms";
+import { AssistRecords } from "@/components/slaughter/AssistRecords";
 import { SlaughterPanel } from "@/components/slaughter/SlaughterPanel";
 import { cardClass, linkClass } from "@/components/ui";
 import { getDb } from "@/db/client";
 import { formatDateTime, formatDateWithDay } from "@/lib/format";
 import { UNFIT_REASON_LABELS, formatCelsius } from "@/lib/slaughter";
-import { getSlaughterDay } from "@/server/data";
+import { getAssistRecords, getSlaughterDay } from "@/server/data";
 import { orNotFound, routeId } from "@/server/pages";
 import { requireFarmUser } from "@/server/session";
 import { setSlaughterFinishedAction } from "../actions";
@@ -25,6 +26,7 @@ export default async function SlaughterDayPage({
   const done = (await searchParams).done;
   const data = await orNotFound(getSlaughterDay(getDb(), user, dayId, user.farmId));
   const { day, season, batch } = data;
+  const assist = await getAssistRecords(getDb(), user, day);
   // Records can be added while the season is open (staff: the active season only).
   const editable = season.status !== "closed" && (user.role !== "farm_staff" || season.status === "active");
   const iso = (d: Date) => d.toISOString();
@@ -72,6 +74,8 @@ export default async function SlaughterDayPage({
           Slaughter reopened: birds can be added again.
         </p>
       ) : null}
+
+      <AssistRecords records={assist} finishNote={day.finishNote} />
 
       <SlaughterPanel dayId={day.id} saved={saved} finished={Boolean(day.finishedAt)} editable={editable} />
 

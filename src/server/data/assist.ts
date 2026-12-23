@@ -1,0 +1,483 @@
+import { createHash, randomBytes, randomInt } from "node:crypto";
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lte, ne, sql } from "drizzle-orm";
+import type { Db } from "@/db/connect";
+import { batches, coneFills, deviceCodes, farmDevices, farms, seasons, slaughterBirds, slaughterChecks, slaughterDays, slaughterPeople } from "@/db/schema";
+import {
+  type AssistEvent,
+  type AssistState,
+  BLEED_SECONDS,
+  CONES,
+  type DayState,
+  FCI_CHECKS,
+  REJECT_REASONS,
+  type Station,
+  STATIONS,
+  stunnerChecks,
+  wasteClass,
+} from "@/lib/assist";
+import { addDays, todayInLondon } from "@/lib/dates";
+import { type Actor, canManageFarmSettings } from "../permissions";
+import { ForbiddenError, NotFoundError, ValidationError, isUniqueViolation } from "./errors";
+import { resolveFarmScope } from "./scope";
+
+const hash = (value: string) => createHash("sha256").update(value).digest("hex");
+const CODE_MINUTES = 10;
+/** An iPad counts as being on its station while it has checked in this recently. */
+const PRESENT_SECONDS = 60;
+
+export type Device = typeof farmDevices.$inferSelect;
+
+// ---------- the owner's side: names and iPads
+
+async function manageFarm(db: Db, actor: Actor, farmId?: string) {
+  const scoped = await resolveFarmScope(db, actor, farmId, { entity: "slaughter_assist", action: "farm_data.update" });
+  if (!canManageFarmSettings(actor, scoped)) throw new ForbiddenError("Only the farm owner or ZMMC can set up Slaughter Assist.");
+  return scoped;
+}
+
+/** Names and iPads for the set-up page: the farm owner, or ZMMC. */
+export async function getAssistSetup(db: Db, actor: Actor, farmId?: string) {
+  const scoped = await manageFarm(db, actor, farmId);
+  const people = await db
+    .select({ id: slaughterPeople.id, name: slaughterPeople.name })
+    .from(slaughterPeople)
+    .where(and(eq(slaughterPeople.farmId, scoped), isNull(slaughterPeople.archivedAt)))
+    .orderBy(asc(slaughterPeople.name));
+  const devices = await db
+    .select({ id: farmDevices.id, name: farmDevices.name, lastSeenAt: farmDevices.lastSeenAt, createdAt: farmDevices.createdAt })
+    .from(farmDevices)
+    .where(and(eq(farmDevices.farmId, scoped), isNull(farmDevices.revokedAt)))
+    .orderBy(asc(farmDevices.createdAt));
+  return { people, devices };
+}
+
+export async function addSlaughterPerson(db: Db, actor: Actor, input: { farmId?: string; name: string }) {
+  const farmId = await manageFarm(db, actor, input.farmId);
+  const name = input.name.trim().replace(/\s+/g, " ");
+  if (!name || name.length > 40) throw new ValidationError("Enter a name of up to 40 letters.");
+  const { people } = await getAssistSetup(db, actor, farmId);
+  if (people.some((p) => p.name.toLowerCase() === name.toLowerCase())) throw new ValidationError(`${name} is already on the list. Add a surname or initial to tell them apart.`);
+  const [row] = await db.insert(slaughterPeople).values({ farmId, name, createdBy: actor.userId }).returning();
+  return row;
+}
+
+/** Takes a name off the iPads. Their past records keep it. */
+export async function removeSlaughterPerson(db: Db, actor: Actor, input: { farmId?: string; personId: string }) {
+  const farmId = await manageFarm(db, actor, input.farmId);
+  const [row] = await db
+    .update(slaughterPeople)
+    .set({ archivedAt: new Date() })
+    .where(and(eq(slaughterPeople.id, input.personId), eq(slaughterPeople.farmId, farmId)))
+    .returning();
+  if (!row) throw new NotFoundError("That name could not be found.");
+}
+
+/** A one-time code to type into a new iPad. Shown once: only its hash is stored. */
+export async function createDeviceCode(db: Db, actor: Actor, input: { farmId?: string; deviceName: string }) {
+  const farmId = await manageFarm(db, actor, input.farmId);
+  const deviceName = input.deviceName.trim();
+  if (!deviceName || deviceName.length > 40) throw new ValidationError("Give the iPad a name of up to 40 letters, for example iPad 1.");
+  const code = String(randomInt(0, 100_000_000)).padStart(8, "0");
+  const expiresAt = new Date(Date.now() + CODE_MINUTES * 60_000);
+  await db.insert(deviceCodes).values({ farmId, codeHash: hash(code), deviceName, expiresAt, createdBy: actor.userId });
+  return { code, expiresAt };
+}
+
+/** Switches an iPad off: its next check in is refused. */
+export async function revokeDevice(db: Db, actor: Actor, input: { farmId?: string; deviceId: string }) {
+  const farmId = await manageFarm(db, actor, input.farmId);
+  const [row] = await db
+    .update(farmDevices)
+    .set({ revokedAt: new Date(), revokedBy: actor.userId })
+    .where(and(eq(farmDevices.id, input.deviceId), eq(farmDevices.farmId, farmId), isNull(farmDevices.revokedAt)))
+    .returning({ id: farmDevices.id });
+  if (!row) throw new NotFoundError("That iPad could not be found.");
+}
+
+// ---------- the iPad's side
+
+/** Swaps a one-time code for the iPad's own token. The code works once. */
+export async function pairDevice(db: Db, code: string): Promise<{ token: string; device: Device }> {
+  const digits = code.replace(/\D/g, "");
+  const now = new Date();
+  const [row] =
+    digits.length === 8
+      ? await db
+          .update(deviceCodes)
+          .set({ usedAt: now })
+          .where(and(eq(deviceCodes.codeHash, hash(digits)), isNull(deviceCodes.usedAt), gt(deviceCodes.expiresAt, now)))
+          .returning()
+      : [];
+  if (!row) throw new ValidationError("That code is wrong or has run out. Ask for a new one.");
+  const token = randomBytes(32).toString("base64url");
+  const [device] = await db.insert(farmDevices).values({ farmId: row.farmId, name: row.deviceName, tokenHash: hash(token), createdBy: row.createdBy }).returning();
+  return { token, device };
+}
+
+export async function findDevice(db: Db, token: string | undefined): Promise<Device | null> {
+  if (!token) return null;
+  const [device] = await db
+    .select()
+    .from(farmDevices)
+    .where(and(eq(farmDevices.tokenHash, hash(token)), isNull(farmDevices.revokedAt)));
+  return device ?? null;
+}
+
+/** Today's slaughter day, or yesterday's if it was left unfinished and today has none. */
+async function currentDay(db: Db, farmId: string, today = todayInLondon()) {
+  const rows = await db
+    .select({ day: slaughterDays, seasonStatus: seasons.status })
+    .from(slaughterDays)
+    .innerJoin(seasons, eq(seasons.id, slaughterDays.seasonId))
+    .where(and(eq(slaughterDays.farmId, farmId), gte(slaughterDays.date, addDays(today, -1)), lte(slaughterDays.date, today)))
+    .orderBy(desc(slaughterDays.date));
+  return rows.find((r) => r.seasonStatus === "active" && (r.day.date === today || !r.day.finishedAt))?.day ?? null;
+}
+
+type DayRow = typeof slaughterDays.$inferSelect;
+const iso = (d: Date) => d.toISOString();
+
+async function dayState(db: Db, day: DayRow): Promise<DayState> {
+  const [batch] = day.batchId ? await db.select().from(batches).where(eq(batches.id, day.batchId)) : [];
+  const checks = await db
+    .select()
+    .from(slaughterChecks)
+    .where(and(eq(slaughterChecks.slaughterDayId, day.id), eq(slaughterChecks.isCurrent, true)))
+    .orderBy(desc(slaughterChecks.checkedAt), desc(slaughterChecks.createdAt));
+  const birds = await db
+    .select({ id: slaughterBirds.id, fit: slaughterBirds.fit, coneFillId: slaughterBirds.coneFillId, bledOutAt: slaughterBirds.bledOutAt })
+    .from(slaughterBirds)
+    .where(and(eq(slaughterBirds.slaughterDayId, day.id), eq(slaughterBirds.isCurrent, true)));
+  const fills = await db
+    .select({ id: coneFills.id, cone: coneFills.cone, startedAt: coneFills.startedAt })
+    .from(coneFills)
+    .where(and(eq(coneFills.slaughterDayId, day.id), eq(coneFills.isCurrent, true)))
+    .orderBy(asc(coneFills.startedAt));
+  const fillById = new Map(fills.map((f) => [f.id, f]));
+  const taken = new Set(birds.map((b) => b.coneFillId));
+  const stunner = checks.find((c) => c.kind !== "fci");
+  const fci = checks.find((c) => c.kind === "fci");
+  return {
+    id: day.id,
+    date: day.date,
+    finishedAt: day.finishedAt ? iso(day.finishedAt) : null,
+    batch: batch ? { id: batch.id, code: batch.code, breed: batch.breed, arrivalDate: batch.arrivalDate, birdsSet: batch.chicksPlaced } : null,
+    stunner: stunner ? { ok: stunner.kind === "stunner_ok", unit: stunner.unit!, at: iso(stunner.checkedAt) } : null,
+    fci: fci ? { birdsReceived: fci.birdsReceived!, deadOnArrival: fci.deadOnArrival!, at: iso(fci.checkedAt) } : null,
+    startedAt: fills[0] ? iso(fills[0].startedAt) : null,
+    cones: fills.filter((f) => !taken.has(f.id)).map((f) => ({ fillId: f.id, cone: f.cone, startedAt: iso(f.startedAt) })),
+    passed: birds.filter((b) => b.fit).length,
+    rejected: birds.filter((b) => !b.fit).length,
+    recentOut: birds
+      .filter((b) => b.bledOutAt && b.coneFillId && fillById.has(b.coneFillId))
+      .sort((a, b) => b.bledOutAt!.getTime() - a.bledOutAt!.getTime())
+      .slice(0, 20)
+      .map((b) => {
+        const fill = fillById.get(b.coneFillId!)!;
+        return { id: b.id, fillId: fill.id, cone: fill.cone, startedAt: iso(fill.startedAt), fit: b.fit };
+      }),
+  };
+}
+
+/** Everything an iPad shows. */
+export async function getAssistState(db: Db, device: Device, opts: { practice?: boolean } = {}): Promise<AssistState> {
+  const { farmId } = device;
+  const today = todayInLondon();
+  const [farm] = await db.select({ name: farms.name, cph: farms.cph }).from(farms).where(eq(farms.id, farmId));
+  const people = await db
+    .select({ id: slaughterPeople.id, name: slaughterPeople.name })
+    .from(slaughterPeople)
+    .where(and(eq(slaughterPeople.farmId, farmId), isNull(slaughterPeople.archivedAt)))
+    .orderBy(asc(slaughterPeople.name));
+  const present = await db
+    .select({ id: farmDevices.id, station: farmDevices.station, personId: farmDevices.personId })
+    .from(farmDevices)
+    .where(and(eq(farmDevices.farmId, farmId), isNull(farmDevices.revokedAt), gt(farmDevices.lastSeenAt, new Date(Date.now() - PRESENT_SECONDS * 1000))));
+  const row = await currentDay(db, farmId, today);
+  const day = row ? await dayState(db, row) : null;
+  const choosing = !day || (!day.startedAt && !day.finishedAt);
+  const choices = choosing
+    ? await db
+        .select({ batch: batches })
+        .from(batches)
+        .innerJoin(seasons, eq(seasons.id, batches.seasonId))
+        .where(and(eq(batches.farmId, farmId), eq(seasons.status, "active"), eq(batches.stage, "pasture")))
+        .orderBy(asc(batches.targetSlaughterWeek), asc(batches.code))
+    : [];
+  return {
+    serverTime: new Date().toISOString(),
+    practice: Boolean(opts.practice),
+    device: { id: device.id, name: device.name },
+    farm,
+    people,
+    presence: present.filter((p) => p.station && p.personId).map((p) => ({ station: p.station as Station, personId: p.personId!, thisDevice: p.id === device.id })),
+    batches: choices.map(({ batch: b }) => ({
+      id: b.id,
+      code: b.code,
+      breed: b.breed,
+      arrivalDate: b.arrivalDate,
+      birdsSet: b.chicksPlaced,
+      dueThisWeek: Boolean(b.targetSlaughterWeek && b.targetSlaughterWeek <= today && addDays(b.targetSlaughterWeek, 6) >= today),
+    })),
+    day,
+  };
+}
+
+/** Marks the iPad as in use, and where. */
+export async function checkIn(db: Db, device: Device, at: { station?: string | null; personId?: string | null }) {
+  const station = STATIONS.find((s) => s === at.station) ?? null;
+  const personId = station && at.personId && (await isOnFarm(db, device.farmId, at.personId)) ? at.personId : null;
+  await db.update(farmDevices).set({ lastSeenAt: new Date(), station, personId }).where(eq(farmDevices.id, device.id));
+}
+
+async function isOnFarm(db: Db, farmId: string, personId: string) {
+  // A name taken off the list part way through a day still owns the taps it made.
+  const [person] = await db.select({ id: slaughterPeople.id }).from(slaughterPeople).where(and(eq(slaughterPeople.id, personId), eq(slaughterPeople.farmId, farmId)));
+  return Boolean(person);
+}
+
+/** Starts today's slaughter with a batch, or changes the batch before the first bird. */
+export async function chooseBatch(db: Db, device: Device, batchId: string): Promise<void> {
+  const [row] = await db
+    .select({ batch: batches, seasonStatus: seasons.status })
+    .from(batches)
+    .innerJoin(seasons, eq(seasons.id, batches.seasonId))
+    .where(and(eq(batches.id, batchId), eq(batches.farmId, device.farmId)));
+  if (!row || row.seasonStatus !== "active" || row.batch.stage !== "pasture") throw new ValidationError("Choose a batch that is ready for slaughter.");
+  const day = await currentDay(db, device.farmId);
+  if (!day) {
+    try {
+      await db.insert(slaughterDays).values({ farmId: device.farmId, seasonId: row.batch.seasonId, date: todayInLondon(), batchId, createdBy: device.createdBy });
+    } catch (error) {
+      // Another iPad started the day a moment ago: carry on with that one.
+      if (!isUniqueViolation(error)) throw error;
+    }
+    return;
+  }
+  if (day.batchId === batchId) return;
+  if (day.finishedAt) throw new ValidationError("Slaughter has finished for today.");
+  const state = await dayState(db, day);
+  if (state.startedAt || state.passed + state.rejected > 0) throw new ValidationError("Slaughter has started, so the batch cannot be changed.");
+  await db.update(slaughterDays).set({ batchId, seasonId: row.batch.seasonId }).where(eq(slaughterDays.id, day.id));
+  // The FCI was for the other batch: it has to be confirmed again.
+  await db
+    .update(slaughterChecks)
+    .set({ isCurrent: false, correctedBy: device.createdBy, correctedAt: new Date(), correctionReason: "Batch changed" })
+    .where(and(eq(slaughterChecks.slaughterDayId, day.id), eq(slaughterChecks.kind, "fci"), eq(slaughterChecks.isCurrent, true)));
+}
+
+async function deviceDay(db: Db, device: Device, dayId: string) {
+  const [row] = await db
+    .select({ day: slaughterDays, seasonStatus: seasons.status })
+    .from(slaughterDays)
+    .innerJoin(seasons, eq(seasons.id, slaughterDays.seasonId))
+    .where(and(eq(slaughterDays.id, dayId), eq(slaughterDays.farmId, device.farmId)));
+  if (!row) throw new NotFoundError("Slaughter day not found.");
+  if (row.seasonStatus !== "active") throw new ValidationError("This season is closed and can no longer be changed.");
+  return row.day;
+}
+
+export type EventProblem = { id: string; error: string };
+
+/**
+ * Saves an iPad's taps, in order. An event already saved counts as saved, so a resend is safe.
+ * One that breaks a rule is reported and the rest carry on, so it cannot block the iPad.
+ */
+export async function recordAssistEvents(db: Db, device: Device, input: { slaughterDayId: string; events: AssistEvent[] }): Promise<{ stored: string[]; problems: EventProblem[] }> {
+  const day = await deviceDay(db, device, input.slaughterDayId);
+  const stored: string[] = [];
+  const problems: EventProblem[] = [];
+  const people = new Set(
+    input.events.length
+      ? (await db.select({ id: slaughterPeople.id }).from(slaughterPeople).where(and(eq(slaughterPeople.farmId, device.farmId), inArray(slaughterPeople.id, input.events.map((e) => e.personId))))).map((p) => p.id)
+      : [],
+  );
+  for (const event of input.events) {
+    try {
+      if (!people.has(event.personId)) throw new ValidationError("That name is not on this farm's list.");
+      await saveEvent(db, device, day, event);
+      stored.push(event.id);
+    } catch (error) {
+      if (!(error instanceof ValidationError)) throw error;
+      problems.push({ id: event.id, error: error.message });
+    }
+  }
+  return { stored, problems };
+}
+
+function eventTime(at: string): Date {
+  const d = new Date(at);
+  if (Number.isNaN(d.getTime())) throw new ValidationError("The time could not be read.");
+  if (d.getTime() - Date.now() > 5 * 60_000 || Date.now() - d.getTime() > 36 * 3600_000) throw new ValidationError("The time is out. Check this iPad's clock.");
+  return d;
+}
+
+async function saveEvent(db: Db, device: Device, day: DayRow, e: AssistEvent): Promise<void> {
+  const base = { id: e.id, farmId: device.farmId, slaughterDayId: day.id, personId: e.personId, deviceId: device.id, createdBy: device.createdBy };
+  const at = eventTime(e.at);
+  const mayAddBirds = () => {
+    // Taps made before the finish, on an iPad that had no signal, still count.
+    if (day.finishedAt && at > day.finishedAt) throw new ValidationError("Slaughter has finished for this day.");
+  };
+
+  switch (e.type) {
+    case "stunner":
+      await db
+        .insert(slaughterChecks)
+        .values({ ...base, kind: e.ok ? "stunner_ok" : "stunner_fault", unit: e.unit, checkedAt: at, confirmed: e.ok ? stunnerChecks(e.unit) : null })
+        .onConflictDoNothing({ target: slaughterChecks.id });
+      return;
+
+    case "fci": {
+      if (e.birdsReceived < 1 || e.birdsReceived > 20_000 || e.deadOnArrival < 0 || e.deadOnArrival > e.birdsReceived) throw new ValidationError("Check the bird numbers.");
+      const [batch] = day.batchId ? await db.select({ birdsSet: batches.chicksPlaced }).from(batches).where(eq(batches.id, day.batchId)) : [];
+      if (!batch) throw new ValidationError("Choose the batch first.");
+      await db
+        .insert(slaughterChecks)
+        .values({ ...base, kind: "fci", checkedAt: at, birdsSet: batch.birdsSet, birdsReceived: e.birdsReceived, deadOnArrival: e.deadOnArrival, confirmed: FCI_CHECKS })
+        .onConflictDoNothing({ target: slaughterChecks.id });
+      return;
+    }
+
+    case "fill": {
+      const [saved] = await db.select({ id: coneFills.id }).from(coneFills).where(eq(coneFills.id, e.id));
+      if (saved) return;
+      mayAddBirds();
+      if (!Number.isInteger(e.cone) || e.cone < 1 || e.cone > CONES) throw new ValidationError("That cone does not exist.");
+      const checks = await db
+        .select({ kind: slaughterChecks.kind })
+        .from(slaughterChecks)
+        .where(and(eq(slaughterChecks.slaughterDayId, day.id), eq(slaughterChecks.isCurrent, true), lte(slaughterChecks.checkedAt, at)))
+        .orderBy(desc(slaughterChecks.checkedAt), desc(slaughterChecks.createdAt));
+      if (checks.find((c) => c.kind !== "fci")?.kind !== "stunner_ok") throw new ValidationError("The stunner has not been checked and working.");
+      if (!checks.some((c) => c.kind === "fci")) throw new ValidationError("The FCI has not been confirmed.");
+      if (await openFill(db, day.id, e.cone)) throw new ValidationError(`Cone ${e.cone} already has a bird in it.`);
+      await db.insert(coneFills).values({ ...base, cone: e.cone, startedAt: at }).onConflictDoNothing({ target: coneFills.id });
+      return;
+    }
+
+    case "out": {
+      const [saved] = await db.select({ id: slaughterBirds.id }).from(slaughterBirds).where(eq(slaughterBirds.id, e.id));
+      if (saved) return;
+      mayAddBirds();
+      const [fill] = await db.select().from(coneFills).where(and(eq(coneFills.id, e.fillId), eq(coneFills.slaughterDayId, day.id), eq(coneFills.isCurrent, true)));
+      if (!fill) throw new ValidationError("That bird is no longer in a cone.");
+      if (at.getTime() - fill.startedAt.getTime() < BLEED_SECONDS * 1000) throw new ValidationError(`The bird in cone ${fill.cone} had not bled for ${BLEED_SECONDS} seconds.`);
+      if (e.reject && !REJECT_REASONS.some((r) => r.value === e.reject!.reason)) throw new ValidationError("Choose why the bird is rejected.");
+      try {
+        await db.insert(slaughterBirds).values({
+          ...base,
+          slaughteredAt: fill.startedAt,
+          bledOutAt: at,
+          coneFillId: fill.id,
+          fit: !e.reject,
+          unfitReason: e.reject?.reason ?? null,
+          wasteClass: e.reject ? wasteClass(e.reject.reason, e.reject.vet) : null,
+          vetInstructed: e.reject ? e.reject.vet : null,
+        });
+      } catch (error) {
+        if (isUniqueViolation(error)) throw new ValidationError(`The bird in cone ${fill.cone} was already taken out on another iPad.`);
+        throw error;
+      }
+      return;
+    }
+
+    case "undo": {
+      const [person] = await db.select({ name: slaughterPeople.name }).from(slaughterPeople).where(eq(slaughterPeople.id, e.personId));
+      const undone = { isCurrent: false, correctedBy: device.createdBy, correctedAt: at, correctionReason: `Undone by ${person.name}` };
+      if (e.target === "fill") {
+        const [bird] = await db.select({ id: slaughterBirds.id }).from(slaughterBirds).where(and(eq(slaughterBirds.coneFillId, e.targetId), eq(slaughterBirds.isCurrent, true)));
+        if (bird) throw new ValidationError("That bird has already left the cone.");
+        await db.update(coneFills).set(undone).where(and(eq(coneFills.id, e.targetId), eq(coneFills.slaughterDayId, day.id), eq(coneFills.isCurrent, true)));
+        return;
+      }
+      const [bird] = await db
+        .select({ id: slaughterBirds.id, isCurrent: slaughterBirds.isCurrent, cone: coneFills.cone })
+        .from(slaughterBirds)
+        .innerJoin(coneFills, eq(coneFills.id, slaughterBirds.coneFillId))
+        .where(and(eq(slaughterBirds.id, e.targetId), eq(slaughterBirds.slaughterDayId, day.id)));
+      if (!bird) throw new ValidationError("That bird could not be found.");
+      if (!bird.isCurrent) return;
+      mayAddBirds();
+      if (await openFill(db, day.id, bird.cone)) throw new ValidationError(`Cone ${bird.cone} has another bird in it now.`);
+      await db.update(slaughterBirds).set(undone).where(and(eq(slaughterBirds.id, bird.id), eq(slaughterBirds.isCurrent, true)));
+      return;
+    }
+  }
+}
+
+/** The bird in a cone now, if there is one. */
+async function openFill(db: Db, dayId: string, cone: number) {
+  const [fill] = await db
+    .select({ id: coneFills.id })
+    .from(coneFills)
+    .where(
+      and(
+        eq(coneFills.slaughterDayId, dayId),
+        eq(coneFills.cone, cone),
+        eq(coneFills.isCurrent, true),
+        sql`not exists (select 1 from ${slaughterBirds} b where b.cone_fill_id = ${coneFills.id} and b.is_current)`,
+      ),
+    );
+  return fill ?? null;
+}
+
+/** Finishes slaughter. Every cone must be empty, and a count that does not add up needs a reason. */
+export async function finishAssistDay(db: Db, device: Device, input: { slaughterDayId: string; personId: string; note?: string | null }): Promise<void> {
+  const day = await deviceDay(db, device, input.slaughterDayId);
+  if (day.finishedAt) return;
+  if (!(await isOnFarm(db, device.farmId, input.personId))) throw new ValidationError("That name is not on this farm's list.");
+  const state = await dayState(db, day);
+  if (state.cones.length) throw new ValidationError("There are still birds in the cones.");
+  if (!state.fci || state.passed + state.rejected === 0) throw new ValidationError("No birds have been recorded yet.");
+  const left = state.fci.birdsReceived - state.fci.deadOnArrival - state.passed - state.rejected;
+  const note = input.note?.trim().slice(0, 500) || null;
+  if (left !== 0 && !note) throw new ValidationError("The bird count does not add up. Say why before you finish.");
+  await db
+    .update(slaughterDays)
+    .set({ finishedAt: new Date(), finishedBy: device.createdBy, finishedPersonId: input.personId, finishNote: note })
+    .where(and(eq(slaughterDays.id, day.id), isNull(slaughterDays.finishedAt)));
+  // The whole batch is done, as when slaughter is finished on the Slaughter page.
+  if (left === 0 && day.batchId) await db.update(batches).set({ stage: "processed" }).where(and(eq(batches.id, day.batchId), eq(batches.farmId, device.farmId)));
+}
+
+/**
+ * Staging only (the route checks): puts a finished practice day on an earlier free date, so another
+ * can be run today. Nothing is deleted.
+ */
+export async function setPracticeDayAside(db: Db, device: Device, slaughterDayId: string): Promise<void> {
+  const day = await deviceDay(db, device, slaughterDayId);
+  if (!day.finishedAt) throw new ValidationError("Finish slaughter first.");
+  const taken = new Set((await db.select({ date: slaughterDays.date }).from(slaughterDays).where(and(eq(slaughterDays.farmId, device.farmId), ne(slaughterDays.id, day.id)))).map((d) => d.date));
+  let date = addDays(day.date, -2);
+  while (taken.has(date)) date = addDays(date, -1);
+  await db.update(slaughterDays).set({ date }).where(eq(slaughterDays.id, day.id));
+  if (day.batchId) await db.update(batches).set({ stage: "pasture" }).where(and(eq(batches.id, day.batchId), eq(batches.farmId, device.farmId)));
+}
+
+/** The checks and finish recorded in Slaughter Assist, for the Slaughter page. */
+export async function getAssistRecords(db: Db, actor: Actor, day: DayRow) {
+  await resolveFarmScope(db, actor, day.farmId, { entity: "slaughter_day", entityId: day.id });
+  const checks = await db
+    .select({
+      id: slaughterChecks.id,
+      kind: slaughterChecks.kind,
+      unit: slaughterChecks.unit,
+      checkedAt: slaughterChecks.checkedAt,
+      birdsSet: slaughterChecks.birdsSet,
+      birdsReceived: slaughterChecks.birdsReceived,
+      deadOnArrival: slaughterChecks.deadOnArrival,
+      isCurrent: slaughterChecks.isCurrent,
+      person: slaughterPeople.name,
+    })
+    .from(slaughterChecks)
+    .leftJoin(slaughterPeople, eq(slaughterPeople.id, slaughterChecks.personId))
+    .where(eq(slaughterChecks.slaughterDayId, day.id))
+    .orderBy(asc(slaughterChecks.checkedAt));
+  const [bleed] = await db
+    .select({ shortest: sql<number | null>`min(extract(epoch from (${slaughterBirds.bledOutAt} - ${slaughterBirds.slaughteredAt})))::int`, class2: sql<number>`count(*) filter (where ${slaughterBirds.wasteClass} = 2)::int`, class3: sql<number>`count(*) filter (where ${slaughterBirds.wasteClass} = 3)::int` })
+    .from(slaughterBirds)
+    .where(and(eq(slaughterBirds.slaughterDayId, day.id), eq(slaughterBirds.isCurrent, true)));
+  const [finisher] = day.finishedPersonId ? await db.select({ name: slaughterPeople.name }).from(slaughterPeople).where(eq(slaughterPeople.id, day.finishedPersonId)) : [];
+  return { checks, shortestBleed: bleed.shortest, class2: bleed.class2, class3: bleed.class3, finishedBy: finisher?.name ?? null };
+}

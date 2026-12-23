@@ -1,0 +1,253 @@
+import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import type { Db } from "@/db/connect";
+import { coneFills, deviceCodes, farmDevices, farms, slaughterBirds, slaughterDays, users } from "@/db/schema";
+import type { AssistEvent } from "@/lib/assist";
+import { todayInLondon } from "@/lib/dates";
+import { createTestDb } from "@/test/db";
+import type { Actor } from "../permissions";
+import {
+  type Device,
+  addSlaughterPerson,
+  checkIn,
+  chooseBatch,
+  correctBird,
+  createBrood,
+  createDeviceCode,
+  createSeason,
+  findDevice,
+  finishAssistDay,
+  getAssistRecords,
+  getAssistSetup,
+  getAssistState,
+  getSlaughterDay,
+  listBatches,
+  pairDevice,
+  recordAssistEvents,
+  removeSlaughterPerson,
+  removeSlaughterRecord,
+  revokeDevice,
+  setPracticeDayAside,
+  splitBrood,
+} from ".";
+
+let db: Db;
+let close: () => Promise<void>;
+let owner: Actor;
+let staff: Actor;
+let ownerB: Actor;
+let ops: Actor;
+let farmA: string;
+let tom: string;
+let ipad: Device;
+let ipad2: Device;
+let other: Device;
+let batchIds: string[];
+
+const pair = async (actor: Actor, name: string, farmId?: string) => (await pairDevice(db, (await createDeviceCode(db, actor, { farmId, deviceName: name })).code)).device;
+
+beforeAll(async () => {
+  ({ db, close } = await createTestDb());
+  const [a, b] = await db.insert(farms).values([{ name: "Alpha Farm" }, { name: "Bravo Farm" }]).returning();
+  farmA = a.id;
+  const rows = await db
+    .insert(users)
+    .values([
+      { email: "owner@a.example", role: "farm_owner", farmId: a.id },
+      { email: "staff@a.example", role: "farm_staff", farmId: a.id },
+      { email: "owner@b.example", role: "farm_owner", farmId: b.id },
+      { email: "ops@zmmc.example", role: "zmmc_ops" },
+    ])
+    .returning();
+  owner = { userId: rows[0].id, role: "farm_owner", farmId: a.id };
+  staff = { userId: rows[1].id, role: "farm_staff", farmId: a.id };
+  ownerB = { userId: rows[2].id, role: "farm_owner", farmId: b.id };
+  ops = { userId: rows[3].id, role: "zmmc_ops", farmId: null };
+  tom = (await addSlaughterPerson(db, owner, { name: " Tom " })).id;
+  ipad = await pair(owner, "iPad 1");
+  ipad2 = await pair(ops, "iPad 2", farmA);
+  other = await pair(ownerB, "Other farm");
+  const season = await createSeason(db, owner, { year: 2027, name: "2027", makeCurrent: true });
+  const brood = await createBrood(db, owner, { seasonId: season.id, breed: "hubbard_787", chicksDelivered: 540, arrivalDate: "2026-10-01", broodingDays: 14 });
+  await splitBrood(db, owner, { broodId: brood.id, splitDate: "2026-10-15", batches: [{ chicksPlaced: 270, growOutWeeks: 9 }, { chicksPlaced: 270, growOutWeeks: 10 }] });
+  batchIds = (await listBatches(db, owner, { seasonId: season.id })).map((x) => x.id);
+});
+afterAll(async () => close());
+
+const ago = (seconds: number) => new Date(Date.now() - seconds * 1000).toISOString();
+const ev = <T extends AssistEvent["type"]>(type: T, seconds: number, rest: Omit<Extract<AssistEvent, { type: T }>, "type" | "id" | "at" | "personId">) =>
+  ({ type, id: randomUUID(), at: ago(seconds), personId: tom, ...rest }) as unknown as AssistEvent;
+const send = (dayId: string, events: AssistEvent[], device = ipad) => recordAssistEvents(db, device, { slaughterDayId: dayId, events });
+const dayNow = async (device = ipad) => (await getAssistState(db, device)).day!;
+
+describe("setting up an iPad", () => {
+  it("only the farm owner or ZMMC can", async () => {
+    await expect(createDeviceCode(db, staff, { deviceName: "x" })).rejects.toThrow(/owner/);
+    await expect(getAssistSetup(db, staff)).rejects.toThrow(/owner/);
+    await expect(addSlaughterPerson(db, staff, { name: "x" })).rejects.toThrow(/owner/);
+    await expect(createDeviceCode(db, ownerB, { farmId: farmA, deviceName: "x" })).rejects.toThrow();
+  });
+  it("a code works once, and not after ten minutes", async () => {
+    const { code } = await createDeviceCode(db, owner, { deviceName: "iPad 3" });
+    const { token, device } = await pairDevice(db, `${code.slice(0, 4)} ${code.slice(4)}`);
+    expect((await findDevice(db, token))?.id).toBe(device.id);
+    await expect(pairDevice(db, code)).rejects.toThrow(/wrong or has run out/);
+    const late = await createDeviceCode(db, owner, { deviceName: "iPad 4" });
+    await db.update(deviceCodes).set({ expiresAt: new Date(Date.now() - 1000) });
+    await expect(pairDevice(db, late.code)).rejects.toThrow(/run out/);
+    await expect(revokeDevice(db, ownerB, { deviceId: device.id })).rejects.toThrow();
+    await revokeDevice(db, owner, { deviceId: device.id });
+    expect(await findDevice(db, token)).toBeNull();
+    expect(await findDevice(db, undefined)).toBeNull();
+  });
+  it("keeps the code and token as hashes only", async () => {
+    const { code } = await createDeviceCode(db, owner, { deviceName: "iPad 5" });
+    const { token } = await pairDevice(db, code);
+    const all = JSON.stringify([await db.select().from(deviceCodes), await db.select().from(farmDevices)]);
+    expect(all).not.toContain(code);
+    expect(all).not.toContain(token);
+  });
+  it("names must be different, and can be taken off", async () => {
+    await expect(addSlaughterPerson(db, owner, { name: "tom" })).rejects.toThrow(/already/);
+    const jess = await addSlaughterPerson(db, owner, { name: "Jess" });
+    await expect(removeSlaughterPerson(db, ownerB, { personId: jess.id })).rejects.toThrow();
+    await removeSlaughterPerson(db, owner, { personId: jess.id });
+    expect((await getAssistSetup(db, owner)).people.map((p) => p.name)).toEqual(["Tom"]);
+  });
+});
+
+describe("a slaughter day on the iPads", () => {
+  let dayId: string;
+  beforeEach(async () => {
+    // A fresh day for each test: earlier ones are put on another date.
+    const rows = await db.select().from(slaughterDays).where(eq(slaughterDays.date, todayInLondon()));
+    for (const [i, r] of rows.entries()) await db.update(slaughterDays).set({ date: `2020-01-${String(1 + i + (await db.select().from(slaughterDays)).length).padStart(2, "0")}`, finishedAt: new Date(), finishedBy: owner.userId }).where(eq(slaughterDays.id, r.id));
+    await chooseBatch(db, ipad, batchIds[0]);
+    dayId = (await dayNow()).id;
+  });
+  const checks = () => [ev("stunner", 400, { unit: "main", ok: true }), ev("fci", 390, { birdsReceived: 3, deadOnArrival: 1 })];
+
+  it("starts with a batch from this farm, changeable until the first bird", async () => {
+    await expect(chooseBatch(db, other, batchIds[0])).rejects.toThrow(/Choose a batch/);
+    await send(dayId, checks());
+    await chooseBatch(db, ipad2, batchIds[1]);
+    expect(await dayNow()).toMatchObject({ id: dayId, batch: { code: "0227" }, fci: null, stunner: { ok: true } });
+    await send(dayId, [ev("fci", 300, { birdsReceived: 3, deadOnArrival: 1 }), ev("fill", 200, { cone: 1 })]);
+    await expect(chooseBatch(db, ipad, batchIds[0])).rejects.toThrow(/has started/);
+  });
+
+  it("will not bleed a bird before the stunner check and the FCI, or after a fault", async () => {
+    const early = await send(dayId, [ev("fill", 300, { cone: 1 }), ...checks()]);
+    expect(early.problems[0].error).toMatch(/stunner/);
+    expect(early.stored).toHaveLength(2);
+    const r = await send(dayId, [ev("stunner", 200, { unit: "main", ok: false }), ev("fill", 150, { cone: 1 }), ev("stunner", 100, { unit: "backup", ok: true }), ev("fill", 50, { cone: 1 })]);
+    expect(r.problems.map((p) => p.error)).toEqual([expect.stringMatching(/stunner/)]);
+    expect((await dayNow()).cones).toHaveLength(1);
+  });
+
+  it("holds every bird for 90 seconds", async () => {
+    const fill = ev("fill", 89, { cone: 2 });
+    await send(dayId, [...checks(), fill]);
+    expect((await send(dayId, [ev("out", 0, { fillId: fill.id, reject: null })])).problems[0].error).toMatch(/90 seconds/);
+    const old = ev("fill", 200, { cone: 3 });
+    expect((await send(dayId, [old, ev("out", 110, { fillId: old.id, reject: null })])).problems).toEqual([]);
+    expect(await dayNow()).toMatchObject({ passed: 1, cones: [{ cone: 2 }] });
+  });
+
+  it("a resend changes nothing, and two iPads cannot count one bird twice", async () => {
+    const fill = ev("fill", 200, { cone: 1 });
+    const out = ev("out", 100, { fillId: fill.id, reject: null });
+    const all = [...checks(), fill, out];
+    await send(dayId, all);
+    expect((await send(dayId, all)).stored).toHaveLength(4);
+    expect((await send(dayId, [ev("out", 90, { fillId: fill.id, reject: null })], ipad2)).problems[0].error).toMatch(/another iPad/);
+    expect((await send(dayId, [ev("fill", 80, { cone: 4 })], ipad2)).problems).toEqual([]);
+    expect((await send(dayId, [ev("fill", 70, { cone: 4 })], ipad)).problems[0].error).toMatch(/already has a bird/);
+    expect(await dayNow()).toMatchObject({ passed: 1, rejected: 0 });
+  });
+
+  it("two iPads sending at the same moment still count each bird once", async () => {
+    const fill = ev("fill", 200, { cone: 1 });
+    await send(dayId, [...checks(), fill]);
+    const results = await Promise.all([ipad, ipad2, ipad, ipad2].map((d) => send(dayId, [ev("out", 60, { fillId: fill.id, reject: null })], d)));
+    expect(results.flatMap((r) => r.stored)).toHaveLength(1);
+    expect((await dayNow()).passed).toBe(1);
+  });
+
+  it("sets the class of a reject itself", async () => {
+    const [a, b, c] = [1, 2, 3].map((cone) => ev("fill", 200, { cone }));
+    await send(dayId, [
+      ...checks(), a, b, c,
+      ev("out", 100, { fillId: a.id, reject: { reason: "bruising", vet: false } }),
+      ev("out", 99, { fillId: b.id, reject: { reason: "bruising", vet: true } }),
+      ev("out", 98, { fillId: c.id, reject: { reason: "abscess_infection", vet: false } }),
+    ]);
+    const [day] = await db.select().from(slaughterDays).where(eq(slaughterDays.id, dayId));
+    expect(await getAssistRecords(db, owner, day)).toMatchObject({ class2: 2, class3: 1, shortestBleed: 100 });
+    await expect(getAssistRecords(db, ownerB, day)).rejects.toThrow();
+    // The farm's Slaughter page counts the same birds.
+    const page = await getSlaughterDay(db, owner, dayId);
+    expect(page.summary).toMatchObject({ total: 3, fit: 0, unfit: 3 });
+    expect(page.birds[0].byName).toBe("Tom");
+  });
+
+  it("undo keeps the first entry, with who and why", async () => {
+    const fill = ev("fill", 200, { cone: 1 });
+    const out = ev("out", 100, { fillId: fill.id, reject: null });
+    await send(dayId, [...checks(), fill, out, ev("undo", 95, { target: "out", targetId: out.id })]);
+    expect(await dayNow()).toMatchObject({ passed: 0, cones: [{ fillId: fill.id }] });
+    const again = ev("out", 80, { fillId: fill.id, reject: null });
+    await send(dayId, [again]);
+    const rows = await db.select().from(slaughterBirds).where(eq(slaughterBirds.coneFillId, fill.id));
+    expect(rows.find((r) => r.id === out.id)).toMatchObject({ isCurrent: false, correctionReason: "Undone by Tom" });
+    expect(rows).toHaveLength(2);
+    expect((await send(dayId, [ev("undo", 70, { target: "fill", targetId: fill.id })])).problems[0].error).toMatch(/already left/);
+  });
+
+  it("changes made on the Slaughter page do not put a bird back in a cone", async () => {
+    const [a, b] = [1, 2].map((cone) => ev("fill", 200, { cone }));
+    const [outA, outB] = [a, b].map((f) => ev("out", 100, { fillId: f.id, reject: null }));
+    await send(dayId, [...checks(), a, b, outA, outB]);
+    await correctBird(db, owner, { birdId: outA.id, fit: false, unfitReason: "abscess_infection" });
+    await removeSlaughterRecord(db, owner, { kind: "bird", id: outB.id, reason: "Tapped twice" });
+    expect(await dayNow()).toMatchObject({ passed: 0, rejected: 1, cones: [] });
+    const [row] = (await db.select().from(slaughterBirds).where(eq(slaughterBirds.coneFillId, a.id))).filter((r) => r.isCurrent);
+    expect(row).toMatchObject({ wasteClass: 2, personId: tom });
+    expect(row.bledOutAt).not.toBeNull();
+  });
+
+  it("another farm's iPad cannot read or write the day", async () => {
+    await expect(send(dayId, checks(), other)).rejects.toThrow(/not found/);
+    await expect(finishAssistDay(db, other, { slaughterDayId: dayId, personId: tom })).rejects.toThrow(/not found/);
+    expect((await getAssistState(db, other)).day).toBeNull();
+    const stranger = (await addSlaughterPerson(db, ownerB, { name: "Zed" })).id;
+    const r = await send(dayId, [{ ...checks()[0], personId: stranger }]);
+    expect(r.problems[0].error).toMatch(/not on this farm/);
+    expect((await db.select().from(coneFills).where(eq(coneFills.slaughterDayId, dayId))).length).toBe(0);
+  });
+
+  it("finishes only when the cones are empty and the count is explained", async () => {
+    const [a, b] = [1, 2].map((cone) => ev("fill", 300, { cone }));
+    await send(dayId, [...checks(), a, b, ev("out", 200, { fillId: a.id, reject: null })]);
+    const finish = (note?: string) => finishAssistDay(db, ipad, { slaughterDayId: dayId, personId: tom, note });
+    await expect(finish()).rejects.toThrow(/still birds/);
+    await send(dayId, [ev("undo", 190, { target: "fill", targetId: b.id })]);
+    await expect(finish()).rejects.toThrow(/does not add up/);
+    await finish("Miscounted");
+    expect((await dayNow()).finishedAt).not.toBeNull();
+    // A tap made before the finish on an iPad with no signal still counts. A later one does not.
+    expect((await send(dayId, [ev("fill", 100, { cone: 5 })], ipad2)).problems).toEqual([]);
+    await db.update(slaughterDays).set({ finishedAt: new Date(Date.now() - 60_000) }).where(eq(slaughterDays.id, dayId));
+    expect((await send(dayId, [ev("fill", 1, { cone: 4 })])).problems[0].error).toMatch(/finished/);
+    await setPracticeDayAside(db, ipad, dayId);
+    expect((await getAssistState(db, ipad)).day).toBeNull();
+  });
+
+  it("shows who is on which station, on this farm only", async () => {
+    await checkIn(db, ipad, { station: "slaughter", personId: tom });
+    await checkIn(db, other, { station: "slaughter", personId: tom });
+    expect((await getAssistState(db, ipad2)).presence).toEqual([{ station: "slaughter", personId: tom, thisDevice: false }]);
+    expect((await getAssistState(db, other)).presence).toEqual([]);
+  });
+});

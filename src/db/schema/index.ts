@@ -6,6 +6,7 @@ export * from "./support";
 export * from "./settings";
 export * from "./sales";
 export * from "./slaughter";
+export * from "./assist";
 export * from "./fees";
 export * from "./costs";
 export * from "./discovery";
