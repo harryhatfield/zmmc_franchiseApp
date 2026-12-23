@@ -27,7 +27,7 @@ const appUrl = (path: string) => `${env().NEXT_PUBLIC_APP_URL.replace(/\/$/, "")
 /**
  * Birds, fridge entries and fridge readings from the slaughter screen. A plain JSON endpoint,
  * so a dropped connection is a failed request the phone retries. Returns the ids stored.
- * A reading at or above 5 °C after the fridge has cooled emails the farm owner and ZMMC ops.
+ * A reading above 4 °C after the fridge has cooled emails the farm owner and ZMMC ops.
  */
 export async function POST(request: Request) {
   const user = await getFarmPortalUser();
