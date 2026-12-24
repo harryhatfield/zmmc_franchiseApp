@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ActionForm } from "@/components/forms";
 import { AssistRecords } from "@/components/slaughter/AssistRecords";
 import { SlaughterPanel } from "@/components/slaughter/SlaughterPanel";
-import { cardClass, linkClass } from "@/components/ui";
+import { cardClass, linkClass, secondaryButtonClass } from "@/components/ui";
 import { getDb } from "@/db/client";
 import { formatDateTime, formatDateWithDay } from "@/lib/format";
 import { UNFIT_REASON_LABELS, formatCelsius } from "@/lib/slaughter";
@@ -63,6 +63,9 @@ export default async function SlaughterDayPage({
           {batch ? ` · batch ${batch.code}` : ""}
           {day.finishedAt ? ` · finished ${formatDateTime(day.finishedAt)}` : ""}
         </p>
+        <Link href={`/slaughter/${day.id}/report`} className={`${secondaryButtonClass} mt-3`}>
+          Report for an inspector
+        </Link>
       </div>
 
       {done === "finished" ? (

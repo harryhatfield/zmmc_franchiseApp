@@ -17,3 +17,4 @@ export * from "./fees";
 export * from "./pipeline";
 export * from "./pnl";
 export * from "./library";
+export * from "./slaughter-report";

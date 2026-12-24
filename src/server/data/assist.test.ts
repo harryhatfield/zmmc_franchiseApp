@@ -23,6 +23,7 @@ import {
   getAssistSetup,
   getAssistState,
   getSlaughterDay,
+  getSlaughterReport,
   listSlaughterDays,
   listBatches,
   pairDevice,
@@ -195,6 +196,48 @@ describe("a slaughter day on the iPads", () => {
     const page = await getSlaughterDay(db, owner, dayId);
     expect(page.summary).toMatchObject({ total: 3, fit: 0, unfit: 3 });
     expect(page.birds[0].byName).toBe("Tom");
+  });
+
+  it("the inspector's report accounts for every bird, and shows problems and corrections", async () => {
+    const [a, b] = [1, 2].map((cone) => ev("fill", 380, { cone }));
+    const twice = ev("racked", 150, { rack: 1 });
+    await send(dayId, [
+      ev("stunner", 400, { unit: "main", ok: true }),
+      ev("fci", 390, { birdsReceived: 4, deadOnArrival: 1 }),
+      a, b,
+      ev("out", 280, { fillId: a.id, reject: null }),
+      ev("out", 279, { fillId: b.id, reject: { reason: "bruising", vet: false } }),
+      ev("done", 200, { reject: { reason: "broken_bone", vet: false, parts: ["Wing"] } }),
+      ev("knife", 190, { cause: "reject" }),
+      ev("room_temp", 185, { temperatureC: 12.4 }),
+      ev("racked", 180, { rack: 1 }), twice,
+      ev("undo", 140, { target: "racked", targetId: twice.id }),
+      ev("rack_in", 100, { rack: 1, birds: 1 }),
+      ev("chiller_temp", 90, { temperatureC: 3.6 }),
+      ev("chiller_temp", 60, { temperatureC: 4.6 }),
+      ev("probe", 50, { temperatureC: 3.1 }),
+      ev("chiller_temp", 20, { temperatureC: 3.8 }),
+    ]);
+    const r = await getSlaughterReport(db, owner, dayId);
+    expect(r.counts).toEqual([
+      { label: "Dead on arrival", birds: 1, went: "Class 2" },
+      { label: "Rejected at slaughter", birds: 1, went: "Class 3" },
+      { label: "Into the chiller", birds: 1, went: "1 rack" },
+    ]);
+    // One live bird was never put in a cone.
+    expect(r).toMatchObject({ received: 4, unaccounted: 1, partials: 1, slaughter: { birds: 2, shortest: 100 }, chill: { alerts: 1 } });
+    expect(r.checks.find((c) => c.check === "Knife changes, Tom")).toMatchObject({ ok: true, result: "1 in 1 bird: 0 after 5 birds, 1 after a reject" });
+    expect(r.checks.find((c) => c.check === "Chiller since")).toMatchObject({ ok: false, result: "Above once, highest 4.6 °C" });
+    expect(r.issues.map((i) => `${i.what} | ${i.done}`)).toEqual([
+      expect.stringMatching(/entries made without signal \| Kept on the iPad/),
+      expect.stringMatching(/^Bird onto rack 1\. Tom \| Taken off .*Undone by Tom\. The first entry is kept\.$/),
+      expect.stringMatching(/^Chiller at 4\.6 °C after it had cooled\. Tom \| Bird probed at 3\.1 °C.*Chiller back to 3\.8 °C/),
+    ]);
+    // Every record is in the log, the corrected one too, in the order it happened.
+    expect(r.log).toHaveLength(16);
+    expect(r.log.map((e) => e.at)).toEqual([...r.log.map((e) => e.at)].sort());
+    expect(r.log.filter((e) => e.flag).map((e) => e.flag)).toEqual(["corrected", "problem"]);
+    await expect(getSlaughterReport(db, ownerB, dayId)).rejects.toThrow();
   });
 
   it("undo keeps the first entry, with who and why", async () => {
