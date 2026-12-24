@@ -209,7 +209,9 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
 - [x] **Inspector's report** (Harry, 24/12/2026; Vitest: 365 tests in total; checked on a practice day of 250 birds). No migration.
   - Every bird accounted for, checks, temperatures, problems and corrections, and the full log. Exports as a PDF, with or without the full log.
 - [ ] **Packing records:** pages drawn, waiting for Harry to look at them. Then trace a pack on the report.
-- [ ] **Van delivery.**
+- [x] **Van delivery** (Harry, 24/12/2026; Vitest: 374 tests in total; phone walkthrough in Chrome, part of it with no signal). Migration `0019_van_delivery`.
+  - Load, stops with directions, hand over with the van's temperature and the customer's name, receipt. Warm birds are held; undelivered orders go back to the farm.
+  - Shown on the packing day and the inspector's report. Loads whole orders until packing records give boxes and crates.
 
 ## Planned: farm supplies
 

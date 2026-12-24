@@ -115,6 +115,12 @@ counts that do not agree are shown, and explained when the day is closed.
 It shows corrected entries as well as live ones. `/slaughter-report/[dayId]` is the A4 version for saving as a PDF
 (`?log=full` adds every entry).
 
+`/van?day=<packaging day>` is the driver's page, on their own phone and sign in, opened from the packing day. Like
+`/assist` it is an empty page kept on the phone, and each step is an event sent to `/api/van/sync` when there is a
+signal. `src/server/data/van.ts` holds the rules: only packed orders are loaded, a bird must be 4 °C or below to leave,
+a van above 4 °C means a bird is probed, and a bird above 4 °C is never handed over. The customer is emailed a receipt
+if the farm holds an address for them.
+
 ## Deploying
 
 See [`docs/deploy.md`](docs/deploy.md) (Hostinger, Neon, Resend, Cloudflare, migrations)

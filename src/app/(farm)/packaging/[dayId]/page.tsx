@@ -4,11 +4,12 @@ import { ActionForm } from "@/components/forms";
 import { OrderFields } from "@/components/packaging/OrderFields";
 import { OrderStatusBadge } from "@/components/packaging/OrderStatusBadge";
 import { WeightSummary } from "@/components/packaging/WeightSummary";
-import { cardClass, linkClass, primaryButtonClass } from "@/components/ui";
+import { cardClass, linkClass, primaryButtonClass, secondaryButtonClass } from "@/components/ui";
 import { getDb } from "@/db/client";
-import { formatDateWithDay, formatPence } from "@/lib/format";
+import { formatDateWithDay, formatPence, formatTime } from "@/lib/format";
+import { orderPlace } from "@/lib/van";
 import { gramsToKg, isWholeBird } from "@/lib/packaging";
-import { getInvoiceSettings, getPackagingDay, invoiceSettingsMissing, listCustomerNames, plannedOrdersWaiting } from "@/server/data";
+import { getInvoiceSettings, getPackagingDay, getVanDay, invoiceSettingsMissing, listCustomerNames, plannedOrdersWaiting } from "@/server/data";
 import { orNotFound, routeId } from "@/server/pages";
 import { canViewFinancials } from "@/server/permissions";
 import { requireFarmUser } from "@/server/session";
@@ -37,6 +38,7 @@ export default async function PackagingDayPage({
   const missing = settings ? invoiceSettingsMissing(settings) : [];
   const open = season.status !== "closed";
   const waiting = open ? await plannedOrdersWaiting(db, day.farmId, day.date) : 0;
+  const van = await getVanDay(db, user, dayId, user.farmId);
   const live = data.orders.filter((o) => o.order.status !== "cancelled");
   const packedCount = live.filter((o) => o.order.status === "packed").length;
   const invoiced = live.filter((o) => o.invoiceNumber);
@@ -101,6 +103,13 @@ export default async function PackagingDayPage({
             </ActionForm>
           </div>
         ) : null}
+ {van.orders.some((o) => o.packed) ? (
+          <p>
+            <a href={`/van?day=${day.id}`} className={secondaryButtonClass}>
+              Van delivery
+            </a>
+          </p>
+        ) : null}
         <p className="text-sm">
           <Link href="/orders" className={linkClass}>
             Set customer orders
@@ -133,6 +142,7 @@ export default async function PackagingDayPage({
                     );
                   })}
               </ul>
+              <Delivery place={orderPlace(van, o.order.id)} />
               {o.invoiceNumber ? (
                 <p className="mt-2 text-sm">
                   Invoice {o.invoiceNumber}
@@ -215,5 +225,20 @@ export default async function PackagingDayPage({
         </section>
       ) : null}
     </div>
+  );
+}
+
+/** Where the order is once it has left the farm. */
+function Delivery({ place }: { place: ReturnType<typeof orderPlace> }) {
+  if (!place.load) return null;
+  const { at, load, end } = place;
+  return (
+    <p className="mt-2 text-sm font-semibold">
+      {at === "delivered"
+        ? `Delivered ${formatDateWithDay(end!.at)} at ${formatTime(end!.at)}, received by ${end!.receivedBy}`
+        : at === "van"
+          ? `On ${load.driver}'s van since ${formatTime(load.at)}`
+          : `Not delivered: ${end!.reason?.toLowerCase()}. Back at the farm`}
+    </p>
   );
 }

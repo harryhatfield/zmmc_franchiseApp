@@ -4,7 +4,7 @@
  */
 import { KNIFE_EVERY } from "./assist";
 
-export const LOG_STAGES = ["Slaughter", "Evisceration", "Pre-chill", "Chiller", "Packing"] as const;
+export const LOG_STAGES = ["Slaughter", "Evisceration", "Pre-chill", "Chiller", "Packing", "Van"] as const;
 export type LogStage = (typeof LOG_STAGES)[number];
 
 export type LogEntry = {

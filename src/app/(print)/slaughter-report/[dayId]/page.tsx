@@ -152,17 +152,20 @@ export default async function SlaughterReportPrintPage({ params, searchParams }:
         ) : (
           <p>No temperatures were recorded.</p>
         )}
-        {r.temperatures.some((t) => t.over) ? <p className="mt-1">* Above {FRIDGE_LIMIT_C} °C after the chiller had cooled. See section 5.</p> : null}
+        {r.temperatures.some((t) => t.over) ? <p className="mt-1">* Above {FRIDGE_LIMIT_C} °C in the chiller after it had cooled, or on the van. See sections 4 and 5.</p> : null}
       </section>
 
       <section className="break-inside-avoid">
-        <h2 className={h2}>4. Packing</h2>
+        <h2 className={h2}>4. Packing and delivery</h2>
         {packed.length ? (
           <Table
-            head={["Customer", "Packed", "Birds", "Weight"]}
+            head={["Customer", "Packed", "Birds", "Weight", "Delivered", "Received by"]}
             right={[2, 3]}
-            rows={packed.map((o) => [o.customer, formatDate(o.date), o.birds, `${(o.grams / 1000).toFixed(1)} kg`])}
-            foot={["Total", "", packed.reduce((n, o) => n + o.birds, 0), `${(packed.reduce((n, o) => n + o.grams, 0) / 1000).toFixed(1)} kg`]}
+            rows={packed.map((o) => {
+              const d = r.van.deliveries.find((x) => x.orderId === o.orderId);
+              return [o.customer, formatDate(o.date), o.birds, `${(o.grams / 1000).toFixed(1)} kg`, d ? `${dayTime(d.at)}, van ${formatCelsius(d.vanC)}${d.birdC === null ? "" : `, bird ${formatCelsius(d.birdC)}`}` : "Not recorded", d?.receivedBy ?? ""];
+            })}
+            foot={["Total", "", packed.reduce((n, o) => n + o.birds, 0), `${(packed.reduce((n, o) => n + o.grams, 0) / 1000).toFixed(1)} kg`, "", ""]}
           />
         ) : (
           <p>Not packed yet.</p>

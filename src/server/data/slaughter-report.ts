@@ -29,6 +29,7 @@ import { FRIDGE_LIMIT_C, UNFIT_REASON_LABELS, type UnfitReason, formatCelsius, f
 import { type LogEntry, type LogStage, isLate, knifeRecord } from "@/lib/slaughter-report";
 import type { Actor } from "../permissions";
 import { getSlaughterDay } from "./slaughter";
+import { vanRecords } from "./van";
 
 type Recorded = PgTable & Record<"slaughterDayId" | "personId" | "createdBy" | "correctedBy", Column>;
 
@@ -51,7 +52,7 @@ async function rows<T extends Recorded>(db: Db, table: T, dayId: string) {
 
 export type ReportCheck = { check: string; must: string; result: string; at: Date | null; by: string; ok: boolean };
 export type ReportIssue = { at: Date; what: string; done: string };
-export type ReportReading = { id: string; at: Date; where: "Pre-chill room" | "Chiller" | "Bird"; temperatureC: number; who: string; over: boolean };
+export type ReportReading = { id: string; at: Date; where: "Pre-chill room" | "Chiller" | "Bird" | "Van" | "Bird on the van"; temperatureC: number; who: string; over: boolean };
 
 const dayTime = (d: Date) => `${formatDateWithDay(d).slice(0, 3)} ${formatTime(d)}`;
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -82,6 +83,7 @@ export async function getSlaughterReport(db: Db, actor: Actor, dayId: string, fa
   ]);
   const people = new Map((await db.select({ id: slaughterPeople.id, name: slaughterPeople.name }).from(slaughterPeople).where(eq(slaughterPeople.farmId, day.farmId))).map((p) => [p.id, p.name]));
   const packing = await packedFrom(db, day.id);
+  const van = await vanRecords(db, packing.map((p) => p.id));
 
   const source = sources.find((s) => s.row.isCurrent)?.row ?? null;
   const live = <T extends { row: { isCurrent: boolean } }>(list: T[]) => list.filter((x) => x.row.isCurrent);
@@ -135,6 +137,18 @@ export async function getSlaughterReport(db: Db, actor: Actor, dayId: string, fa
   if (day.closedAt) mark("Chiller", "closed", day.closedAt, `Day closed.${day.closeNote ? ` Counts did not agree: ${day.closeNote}.` : ""}`, closer);
   for (const p of packing) if (p.firstAt) mark("Packing", `packing-${p.id}`, p.firstAt, `Packing started, ${formatDate(p.date)}`, p.who);
   for (const p of packing) if (p.lastAt) mark("Packing", `packed-${p.id}`, p.lastAt, `Last weight taken: ${plural(p.birds, "bird")}, ${(p.grams / 1000).toFixed(1)} kg in ${plural(p.orders.length, "order")}`, p.who);
+  type VanRow = { row: { id: string; createdAt: Date }; who: string };
+  const drove = (r: VanRow, at: Date, what: string, temperature: string | null, problem = false) => log.push({ id: r.row.id, at: at.toISOString(), saved: r.row.createdAt.toISOString(), stage: "Van", what, temperature, who: r.who, flag: problem ? "problem" : null });
+  const bothTemps = (vanC: number | null, birdC: number | null) => [vanC === null ? "" : `Van ${formatCelsius(vanC)}`, birdC === null ? "" : `Bird ${formatCelsius(birdC)}`].filter(Boolean).join(", ") || null;
+  const onVan = (loadId: string) => van.loaded.filter((l) => l.row.loadId === loadId);
+  for (const l of van.loads) {
+    const items = onVan(l.row.id);
+    drove(l, l.row.loadedAt, items.length ? `Van loaded: ${items.map((i) => `${i.customer}, ${plural(i.row.birds, "bird")}`).join("; ")}. Labels and seals checked.` : "Birds too warm to load. Van held.", bothTemps(l.row.vanTemperatureC, l.row.birdTemperatureC), !items.length);
+  }
+  for (const c of van.checks) {
+    const { outcome, receivedBy, reason, vanTemperatureC, birdTemperatureC } = c.row;
+    drove(c, c.row.checkedAt, outcome === "delivered" ? `Delivered to ${c.customer}, received by ${receivedBy}. Labels and seals whole.` : outcome === "held" ? `Not handed over to ${c.customer}: bird too warm.` : `Not delivered to ${c.customer}: ${reason!.toLowerCase()}. Taken back.`, bothTemps(vanTemperatureC, birdTemperatureC), outcome !== "delivered");
+  }
   log.sort((a, b) => a.at.localeCompare(b.at));
 
   // ---- Birds
@@ -204,6 +218,19 @@ export async function getSlaughterReport(db: Db, actor: Actor, dayId: string, fa
   }
   if (birdProbesNow.length) check("Birds probed", `${FRIDGE_LIMIT_C} °C or below`, range(birdProbesNow), birdProbesNow.at(-1)!.row.probedAt, birdProbesNow.at(-1)!.who, birdProbesNow.every((p) => p.row.temperatureC <= FRIDGE_LIMIT_C));
 
+  const sent = van.loads.filter((l) => onVan(l.row.id).length);
+  const deliveries = van.checks.filter((c) => c.row.outcome === "delivered");
+  if (van.loads.length) {
+    const last = van.loads.at(-1)!;
+    check("Birds at loading", `${FRIDGE_LIMIT_C} °C or below`, range(van.loads.map((l) => ({ row: { temperatureC: l.row.birdTemperatureC } }))), last.row.loadedAt, last.who, van.loads.every((l) => l.row.birdTemperatureC <= FRIDGE_LIMIT_C));
+  }
+  if (deliveries.length) {
+    const last = deliveries.at(-1)!;
+    const warm = deliveries.filter((d) => d.row.vanTemperatureC! > FRIDGE_LIMIT_C);
+    // A van above the limit is met by a cold bird, so it is not a failure on its own.
+    check("Van at hand over", `${FRIDGE_LIMIT_C} °C or below, or a bird probed`, `${range(deliveries.map((d) => ({ row: { temperatureC: d.row.vanTemperatureC! } })))}${warm.length ? `, ${plural(warm.length, "bird")} probed` : ""}`, last.row.checkedAt, last.who);
+  }
+
   // ---- What an inspector would ask about
   const issues: ReportIssue[] = [];
   for (const f of stunner.filter((c) => c.row.kind === "stunner_fault")) {
@@ -218,6 +245,16 @@ export async function getSlaughterReport(db: Db, actor: Actor, dayId: string, fa
   }
   for (const k of knifeRecords.filter((x) => !x.ok))
     issues.push({ at: k.last ?? currentBirds.at(-1)?.row.slaughteredAt ?? day.createdAt, what: `Knife not changed on time. ${k.who}`, done: [k.longestRun > KNIFE_EVERY ? `Up to ${k.longestRun} birds on one knife` : "", k.missedAfterReject ? `${plural(k.missedAfterReject, "bird")} done after a reject before the knife was changed` : ""].filter(Boolean).join(". ") });
+  for (const l of van.loads.filter((x) => !onVan(x.row.id).length)) {
+    const next = sent.find((x) => x.row.loadedAt > l.row.loadedAt);
+    issues.push({ at: l.row.loadedAt, what: `Bird at ${formatCelsius(l.row.birdTemperatureC)} when loading the van. ${l.who}`, done: next ? `Van held. Left ${dayTime(next.row.loadedAt)} with a bird at ${formatCelsius(next.row.birdTemperatureC)}` : "Van held. No later load recorded" });
+  }
+  for (const c of van.checks.filter((x) => x.row.outcome !== "delivered")) {
+    const end = van.checks.find((x) => x.row.loadId === c.row.loadId && x.row.orderId === c.row.orderId && x.row.outcome !== "held");
+    if (c.row.outcome === "held")
+      issues.push({ at: c.row.checkedAt, what: `Bird at ${formatCelsius(c.row.birdTemperatureC!)} at ${c.customer}, van ${formatCelsius(c.row.vanTemperatureC!)}. ${c.who}`, done: !end ? "Not handed over. Nothing recorded after it" : end.row.outcome === "delivered" ? `Second bird probed at ${formatCelsius(end.row.birdTemperatureC!)}, handed over ${dayTime(end.row.checkedAt)}` : `Not handed over. Taken back, ${dayTime(end.row.checkedAt)}` });
+    else issues.push({ at: c.row.checkedAt, what: `Not delivered to ${c.customer}. ${c.who}`, done: `${c.row.reason}. Taken back to the farm` });
+  }
   if (day.finishNote) issues.push({ at: day.finishedAt!, what: `Count did not add up when slaughter finished. ${finisher}`, done: day.finishNote });
   if (day.closeNote) issues.push({ at: day.closedAt!, what: `Counts did not agree when the day was closed. ${closer}`, done: day.closeNote });
   for (const e of log.filter((x) => x.flag === "corrected")) {
@@ -227,7 +264,7 @@ export async function getSlaughterReport(db: Db, actor: Actor, dayId: string, fa
   const late = log.filter(isLate);
   if (late.length) {
     const longestGap = Math.max(...late.map((e) => Date.parse(e.saved) - Date.parse(e.at)));
-    issues.push({ at: new Date(late[0].at), what: `${plural(late.length, "entry").replace("entrys", "entries")} made without signal`, done: `Kept on the iPad with the time of the tap and sent later, at most ${formatMinutes(Math.max(1, Math.round(longestGap / 60_000)))} after` });
+    issues.push({ at: new Date(late[0].at), what: `${plural(late.length, "entry").replace("entrys", "entries")} made without signal`, done: `Kept on the iPad or phone with the time of the tap and sent later, at most ${formatMinutes(Math.max(1, Math.round(longestGap / 60_000)))} after` });
   }
   issues.sort((a, b) => a.at.getTime() - b.at.getTime());
 
@@ -236,6 +273,9 @@ export async function getSlaughterReport(db: Db, actor: Actor, dayId: string, fa
       ...roomNow.map((r) => ({ id: r.row.id, at: r.row.readAt, where: "Pre-chill room" as const, temperatureC: r.row.temperatureC, who: r.who, over: false })),
       ...chiller.map((r) => ({ id: r.row.id, at: r.row.readAt, where: "Chiller" as const, temperatureC: r.row.temperatureC, who: r.who, over: alerts.has(r.row.id) })),
       ...birdProbesNow.map((p) => ({ id: p.row.id, at: p.row.probedAt, where: "Bird" as const, temperatureC: p.row.temperatureC, who: p.who, over: p.row.temperatureC > FRIDGE_LIMIT_C })),
+      ...[...van.loads.map((l) => ({ ...l, at: l.row.loadedAt })), ...van.checks.map((c) => ({ ...c, at: c.row.checkedAt }))].flatMap(({ row, who, at }) =>
+        ([["Van", row.vanTemperatureC], ["Bird on the van", row.birdTemperatureC]] as const).flatMap(([where, c]) => (c === null ? [] : [{ id: `${row.id}-${where}`, at, where, temperatureC: c, who, over: c > FRIDGE_LIMIT_C }])),
+      ),
     ],
     (r) => r.at,
   );
@@ -261,6 +301,14 @@ export async function getSlaughterReport(db: Db, actor: Actor, dayId: string, fa
     prechill: { racks, range: roomNow.length ? range(roomNow) : null, who: names(live(racked)), ...ends(live(racked).map((r) => r.row.rackedAt)) },
     chill: { birds: inChiller, who: names(live(chills)), cooledAt: fridge.belowLimitAt, alerts: alerts.size, latest: chiller.at(-1)?.row.temperatureC ?? null, ...ends(live(chills).map((c) => c.row.chilledAt)) },
     packing,
+    van: {
+      orders: sent.reduce((n, l) => n + onVan(l.row.id).length, 0),
+      birds: deliveries.reduce((n, d) => n + (onVan(d.row.loadId).find((i) => i.row.orderId === d.row.orderId)?.row.birds ?? 0), 0),
+      highest: van.loads.length ? Math.max(...van.loads.map((l) => l.row.vanTemperatureC), ...van.checks.flatMap((c) => c.row.vanTemperatureC ?? [])) : null,
+      who: names([...sent, ...deliveries]),
+      ...ends([...sent.map((l) => l.row.loadedAt), ...deliveries.map((d) => d.row.checkedAt)]),
+      deliveries: deliveries.map((d) => ({ orderId: d.row.orderId, at: d.row.checkedAt, receivedBy: d.row.receivedBy!, vanC: d.row.vanTemperatureC!, birdC: d.row.birdTemperatureC, driver: d.who })),
+    },
     received,
     counts,
     unaccounted,

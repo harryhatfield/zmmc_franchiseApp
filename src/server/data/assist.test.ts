@@ -229,7 +229,7 @@ describe("a slaughter day on the iPads", () => {
     expect(r.checks.find((c) => c.check === "Knife changes, Tom")).toMatchObject({ ok: true, result: "1 in 1 bird: 0 after 5 birds, 1 after a reject" });
     expect(r.checks.find((c) => c.check === "Chiller since")).toMatchObject({ ok: false, result: "Above once, highest 4.6 °C" });
     expect(r.issues.map((i) => `${i.what} | ${i.done}`)).toEqual([
-      expect.stringMatching(/entries made without signal \| Kept on the iPad/),
+      expect.stringMatching(/entries made without signal \| Kept on the iPad or phone/),
       expect.stringMatching(/^Bird onto rack 1\. Tom \| Taken off .*Undone by Tom\. The first entry is kept\.$/),
       expect.stringMatching(/^Chiller at 4\.6 °C after it had cooled\. Tom \| Bird probed at 3\.1 °C.*Chiller back to 3\.8 °C/),
     ]);

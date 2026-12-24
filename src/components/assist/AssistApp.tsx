@@ -1,39 +1,23 @@
 "use client";
 
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { type Station, processed } from "@/lib/assist";
 import { formatDate, formatDateWithDay, formatTime } from "@/lib/format";
 import { CleanRoom } from "./CleanRoom";
 import { Evisceration } from "./Evisceration";
 import { Cones, Fci, Finish, Stunner } from "./Slaughter";
 import { OtherBirds } from "./OtherBirds";
-import { DarkHead, Roundel, Stage, Tap, darkButton, gold, outline, solid, useScreenOn, useSettle } from "./parts";
+import { DarkHead, Roundel, Stage, Tap, darkButton, gold, outline, solid, useOpensOffline, useScreenOn, useSettle } from "./parts";
 import { type Assist, useAssist } from "./useAssist";
 
 const NAMES: Record<Station, string> = { slaughter: "Slaughter-man", evisceration: "Evisceration", clean_room: "Clean room / QC" };
 type View = "stations" | "join" | "batch" | "stunner" | "fci" | "cones" | "finish";
 
-/** Keeps the page and its files on the iPad, so it opens without a signal. */
-function useOpensOffline() {
-  useEffect(() => {
-    if (!("serviceWorker" in navigator) || process.env.NODE_ENV !== "production") return;
-    const keep = async () => {
-      await navigator.serviceWorker.register("/assist-sw.js", { scope: "/assist" });
-      const { active } = await navigator.serviceWorker.ready;
-      const paths = performance.getEntriesByType("resource").map((e) => new URL(e.name)).filter((u) => u.origin === location.origin).map((u) => u.pathname);
-      active?.postMessage({ type: "keep", paths });
-    };
-    // After the page has settled, so every file it uses is on the list.
-    const timer = setTimeout(() => void keep().catch(() => {}), 1500);
-    return () => clearTimeout(timer);
-  }, []);
-}
-
 export function AssistApp() {
   const assist = useAssist();
   const [view, setView] = useState<View | null>(null);
   const [joining, setJoining] = useState<Station>("slaughter");
-  useOpensOffline();
+  useOpensOffline("/assist");
   const { day, me, state } = assist;
   const working = Boolean(me && day);
   useScreenOn(working);

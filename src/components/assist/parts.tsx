@@ -127,3 +127,19 @@ export function useScreenOn(active: boolean) {
     };
   }, [active]);
 }
+
+/** Keeps the page and its files on the device, so it opens without a signal. */
+export function useOpensOffline(page: "/assist" | "/van") {
+  useEffect(() => {
+    if (!("serviceWorker" in navigator) || process.env.NODE_ENV !== "production") return;
+    const keep = async () => {
+      await navigator.serviceWorker.register("/assist-sw.js", { scope: page });
+      const { active } = await navigator.serviceWorker.ready;
+      const paths = performance.getEntriesByType("resource").map((e) => new URL(e.name)).filter((u) => u.origin === location.origin).map((u) => u.pathname);
+      active?.postMessage({ type: "keep", paths });
+    };
+    // After the page has settled, so every file it uses is on the list.
+    const timer = setTimeout(() => void keep().catch(() => {}), 1500);
+    return () => clearTimeout(timer);
+  }, [page]);
+}

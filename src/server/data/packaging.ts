@@ -112,7 +112,7 @@ async function loadDay(db: Db, dayId: string) {
 }
 
 /** Read access to a day: farm scope, and staff only in the current season. */
-async function viewDay(db: Db, actor: Actor, dayId: string, farmId?: string) {
+export async function viewPackagingDay(db: Db, actor: Actor, dayId: string, farmId?: string) {
   const row = await loadDay(db, dayId);
   // Farm users are scoped to their own farm, so another farm's day reads as not found.
   const requested = isZmmcRole(actor.role) ? (farmId ?? row.day.farmId) : farmId;
@@ -122,8 +122,8 @@ async function viewDay(db: Db, actor: Actor, dayId: string, farmId?: string) {
 }
 
 /** Write access to a day: also refuses closed seasons. */
-async function editDay(db: Db, actor: Actor, dayId: string, farmId?: string) {
-  const row = await viewDay(db, actor, dayId, farmId);
+export async function editPackagingDay(db: Db, actor: Actor, dayId: string, farmId?: string) {
+  const row = await viewPackagingDay(db, actor, dayId, farmId);
   await getSeasonForRecords(db, actor, row.season.id, { entity: "packaging_day", entityId: dayId, action: "farm_data.update" });
   return row;
 }
@@ -142,7 +142,7 @@ function summarise(weights: { productId: string; weightGrams: number }[], produc
 
 /** A packaging day with its orders, what each asked for and what has been weighed, and the day's figures. */
 export async function getPackagingDay(db: Db, actor: Actor, dayId: string, farmId?: string) {
-  const { day, season } = await viewDay(db, actor, dayId, farmId);
+  const { day, season } = await viewPackagingDay(db, actor, dayId, farmId);
   const productList = await listProducts(db, actor, { farmId: day.farmId, includeInactive: true });
   const [batch] = day.batchId ? await db.select().from(batches).where(eq(batches.id, day.batchId)) : [null];
   const [slaughterDay] = day.slaughterDayId ? await db.select().from(slaughterDays).where(eq(slaughterDays.id, day.slaughterDayId)) : [null];
@@ -205,7 +205,7 @@ export async function createOrder(
   actor: Actor,
   input: { packagingDayId: string; customerId: string; reference?: string | null; notes?: string | null; items: OrderItemInput[] },
 ): Promise<Order> {
-  const { day } = await editDay(db, actor, input.packagingDayId);
+  const { day } = await editPackagingDay(db, actor, input.packagingDayId);
   const [customer] = await db.select().from(customers).where(and(eq(customers.id, input.customerId), eq(customers.farmId, day.farmId)));
   if (!customer || customer.archivedAt) throw new ValidationError("Choose a customer.");
   const items = await checkItems(db, day.farmId, input.items);
@@ -235,7 +235,7 @@ async function loadOrder(db: Db, orderId: string) {
 /** An order with its customer, what was asked for, and every weight (removed ones too, for the record). */
 export async function getOrder(db: Db, actor: Actor, orderId: string, farmId?: string) {
   const order = await loadOrder(db, orderId);
-  const { day, season } = await viewDay(db, actor, order.packagingDayId, farmId);
+  const { day, season } = await viewPackagingDay(db, actor, order.packagingDayId, farmId);
   const [customer] = await db.select().from(customers).where(eq(customers.id, order.customerId));
   const productList = await listProducts(db, actor, { farmId: day.farmId, includeInactive: true });
   const items = await db.select().from(orderItems).where(eq(orderItems.orderId, order.id));
@@ -273,7 +273,7 @@ export async function getOrder(db: Db, actor: Actor, orderId: string, farmId?: s
 
 async function editableOrder(db: Db, actor: Actor, orderId: string) {
   const order = await loadOrder(db, orderId);
-  const { day } = await editDay(db, actor, order.packagingDayId);
+  const { day } = await editPackagingDay(db, actor, order.packagingDayId);
   if (order.status === "invoiced") throw new ValidationError("This order has been invoiced, so it can no longer be changed.");
   if (order.status === "cancelled") throw new ValidationError("This order was cancelled.");
   return { order, day };
@@ -387,7 +387,7 @@ export async function removeWeight(db: Db, actor: Actor, input: { weightId: stri
  * one statement: take the next number, insert the invoice and its lines, mark the order invoiced.
  */
 export async function createInvoicesForDay(db: Db, actor: Actor, dayId: string): Promise<{ created: number }> {
-  const { day } = await editDay(db, actor, dayId);
+  const { day } = await editPackagingDay(db, actor, dayId);
   if (!canViewFinancials(actor, day.farmId)) throw new ForbiddenError("Only the farm owner can create invoices.");
   const [farm] = await db.select().from(farms).where(eq(farms.id, day.farmId));
   const missing = invoiceSettingsMissing(farm);
@@ -449,7 +449,7 @@ export async function createInvoicesForDay(db: Db, actor: Actor, dayId: string):
 /** Undo an invoice that has not been exported to Xero: the order goes back to packed. */
 export async function deleteDraftInvoice(db: Db, actor: Actor, orderId: string) {
   const order = await loadOrder(db, orderId);
-  const { day } = await editDay(db, actor, order.packagingDayId);
+  const { day } = await editPackagingDay(db, actor, order.packagingDayId);
   if (!canViewFinancials(actor, day.farmId)) throw new ForbiddenError("Only the farm owner can change invoices.");
   const [invoice] = await db.select().from(invoices).where(eq(invoices.orderId, order.id));
   if (!invoice) throw new NotFoundError("Invoice not found.");
@@ -463,7 +463,7 @@ export async function deleteDraftInvoice(db: Db, actor: Actor, orderId: string) 
 
 /** The day's invoices in Xero's import format. Marks them exported. */
 export async function exportDayToXero(db: Db, actor: Actor, dayId: string, opts: { onlyNew: boolean }) {
-  const { day } = await viewDay(db, actor, dayId);
+  const { day } = await viewPackagingDay(db, actor, dayId);
   if (!canViewFinancials(actor, day.farmId)) throw new ForbiddenError("Only the farm owner can export invoices.");
   const [farm] = await db.select().from(farms).where(eq(farms.id, day.farmId));
   const rows = await db
@@ -499,5 +499,5 @@ export async function exportDayToXero(db: Db, actor: Actor, dayId: string, opts:
 
 /** Write access to a packaging day, for other data modules. */
 export async function getPackagingDayForEdit(db: Db, actor: Actor, dayId: string) {
-  return editDay(db, actor, dayId);
+  return editPackagingDay(db, actor, dayId);
 }

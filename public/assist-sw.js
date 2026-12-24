@@ -1,9 +1,10 @@
 /*
- * Lets Slaughter Assist open without a signal. Only its own page and the app's build files, fonts
- * and logos are kept: never records, which AssistApp keeps itself.
+ * Lets Slaughter Assist and the van page open without a signal. Each registers this with its own
+ * address as the scope. Only that page and the app's build files, fonts and logos are kept: never
+ * records, which the pages keep themselves.
  */
-const CACHE = "zmmc-assist-1";
-const PAGE = "/assist";
+const PAGE = new URL(self.registration.scope).pathname;
+const CACHE = `zmmc-${PAGE.slice(1)}-1`;
 const isAsset = (path) => path.startsWith("/_next/static/") || path.startsWith("/brand/");
 
 self.addEventListener("install", (event) => {

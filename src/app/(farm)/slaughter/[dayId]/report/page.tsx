@@ -26,13 +26,14 @@ function headline(r: SlaughterReport): string {
 }
 
 function stages(r: SlaughterReport) {
-  const { slaughter, evisceration, prechill, chill, packing } = r;
+  const { slaughter, evisceration, prechill, chill, packing, van } = r;
   return [
     { name: "Slaughter", time: span(slaughter.from, slaughter.to), big: slaughter.birds, label: `birds, ${slaughter.rejected} rejected`, note: slaughter.shortest === null ? "Bleed times not recorded" : `Shortest bleed ${slaughter.shortest} seconds`, who: slaughter.who },
     ...(evisceration.from ? [{ name: "Evisceration", time: span(evisceration.from, evisceration.to), big: evisceration.birds, label: `birds passed, ${evisceration.rejected} rejected`, note: `${evisceration.partials} part rejected`, who: evisceration.who }] : []),
     ...(prechill.from ? [{ name: "Pre-chill room", time: span(prechill.from, prechill.to), big: prechill.racks.reduce((n, x) => n + x.birds, 0), label: `birds on ${plural(prechill.racks.length, "rack")}`, note: prechill.range ? `Room ${prechill.range}` : "Room not read", who: prechill.who }] : []),
     { name: "Into the chiller", time: span(chill.from, chill.to), big: chill.birds, label: "birds", note: chill.latest === null ? "No readings yet" : `Last read ${formatCelsius(chill.latest)}`, who: chill.who },
     ...packing.filter((p) => p.firstAt).map((p) => ({ name: "Packing", time: `${formatDateWithDay(p.date).slice(0, 9)}, ${span(p.firstAt, p.lastAt)}`, big: p.birds, label: `birds, ${(p.grams / 1000).toFixed(1)} kg`, note: plural(p.orders.length, "order"), who: p.who })),
+    ...(van.from ? [{ name: "Van", time: `${formatDateWithDay(van.from).slice(0, 9)}, ${span(van.from, van.to)}`, big: van.birds, label: `birds, ${van.deliveries.length} of ${plural(van.orders, "order")} delivered`, note: `Warmest van ${formatCelsius(van.highest!)}`, who: van.who }] : []),
   ];
 }
 
@@ -75,7 +76,7 @@ export default async function SlaughterReportPage({ params }: { params: Promise<
         <h2 id="stages" className={h2}>
           The birds, stage by stage
         </h2>
-        <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <ol className={`grid gap-3 sm:grid-cols-2 ${stages(r).length === 5 ? "lg:grid-cols-5" : "lg:grid-cols-3"}`}>
           {stages(r).map((s, i) => (
             <li key={i} className={`${cardClass} flex flex-col gap-1`}>
               <h3 className="text-lg font-semibold text-teal">{s.name}</h3>
