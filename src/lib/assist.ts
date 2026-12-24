@@ -5,6 +5,8 @@
  * shows the server's state with its unsent events applied on top. So the screen never waits for a
  * signal, and sending an event twice changes nothing.
  */
+import { isIsoDate } from "./dates";
+import { parseCph } from "./farm-profile";
 import type { UnfitReason } from "./slaughter";
 
 export const BLEED_SECONDS = 90;
@@ -39,7 +41,88 @@ export function stunnerChecks(unit: StunnerUnit): string[] {
   ];
 }
 
-export const FCI_CHECKS = ["Farm, CPH and bird numbers are correct", "Medicine withdrawal periods are finished", "No signs of disease in the flock"];
+export const SALMONELLA = [
+  { value: "negative", label: "Negative" },
+  { value: "positive", label: "Positive" },
+  { value: "not_tested", label: "Not tested" },
+] as const;
+
+/** The food chain information typed in for birds that are not one of the farm's batches. */
+export type BirdSource = {
+  ownBirds: boolean;
+  farmName: string;
+  cph: string | null;
+  address: string | null;
+  producerName: string | null;
+  producerPhone: string | null;
+  vetPractice: string | null;
+  batchRef: string;
+  breed: string;
+  ageWeeks: number;
+  birdsSet: number | null;
+  /** Null: none given. */
+  medicines: string | null;
+  withdrawalEnded: string | null;
+  salmonella: (typeof SALMONELLA)[number]["value"];
+  salmonellaTestedOn: string | null;
+  /** Null: no disease and no more deaths than usual. */
+  healthNotes: string | null;
+};
+
+/** Does the FCI say something the FSA vet has to see before slaughter? */
+export const needsVet = (source: Pick<BirdSource, "salmonella" | "healthNotes">) => source.salmonella === "positive" || source.healthNotes !== null;
+
+/** What the slaughter-man ticks. */
+export function fciChecks(source: BirdSource | null): string[] {
+  return [
+    source && !source.ownBirds ? "Details match the FCI signed by the producer" : "Farm, CPH and bird numbers are correct",
+    "Medicine withdrawal periods are finished",
+    source && needsVet(source) ? "A vet has seen the FCI and agreed to slaughter" : "No signs of disease in the flock",
+  ];
+}
+
+export const NOT_APPROVED = "Only FSA approved sites can slaughter another farm's birds.";
+
+/** Trims and checks what was typed. The iPad shows the first problem for the page it is on; the server checks it all again. */
+export function checkSource(input: BirdSource, today: string): { source: BirdSource } | { error: string; field: keyof BirdSource } {
+  const text = (value: string | null, max = 200) => value?.trim().replace(/\s+/g, " ").slice(0, max) || null;
+  const s: BirdSource = {
+    ...input,
+    farmName: text(input.farmName, 120) ?? "",
+    cph: input.cph?.trim() ? parseCph(input.cph) : null,
+    address: text(input.address),
+    producerName: text(input.producerName, 120),
+    producerPhone: text(input.producerPhone, 40),
+    vetPractice: text(input.vetPractice),
+    batchRef: text(input.batchRef, 40) ?? "",
+    breed: text(input.breed, 60) ?? "",
+    medicines: input.medicines === null ? null : (text(input.medicines, 500) ?? ""),
+    withdrawalEnded: input.medicines === null ? null : input.withdrawalEnded,
+    salmonellaTestedOn: input.salmonella === "not_tested" ? null : input.salmonellaTestedOn,
+    healthNotes: input.healthNotes === null ? null : (text(input.healthNotes, 500) ?? ""),
+  };
+  const bad = (field: keyof BirdSource, error: string) => ({ field, error });
+  if (!s.ownBirds) {
+    if (!s.farmName) return bad("farmName", "Enter the farm's name");
+    if (!s.cph) return bad("cph", "Enter the CPH: nine numbers");
+    if (!s.address) return bad("address", "Enter the farm's address");
+    if (!s.producerName) return bad("producerName", "Enter the producer's name");
+    if (!s.producerPhone || !/^[0-9+()\s-]{7,40}$/.test(s.producerPhone)) return bad("producerPhone", "Enter the producer's phone number");
+    if (!s.vetPractice) return bad("vetPractice", "Enter the farm's vet");
+  }
+  if (!s.batchRef) return bad("batchRef", "Enter a batch or house");
+  if (!s.breed) return bad("breed", "Enter the breed");
+  if (!Number.isInteger(s.ageWeeks) || s.ageWeeks < 1 || s.ageWeeks > 200) return bad("ageWeeks", "Enter the age in weeks");
+  if (s.birdsSet !== null && (!Number.isInteger(s.birdsSet) || s.birdsSet < 1 || s.birdsSet > 100_000)) return bad("birdsSet", "Check the birds set");
+  if (s.medicines !== null) {
+    if (!s.medicines) return bad("medicines", "Enter the medicines given");
+    if (!s.withdrawalEnded || !isIsoDate(s.withdrawalEnded)) return bad("withdrawalEnded", "Enter when withdrawal ended");
+    if (s.withdrawalEnded > today) return bad("withdrawalEnded", "Withdrawal has not ended: do not slaughter these birds");
+  }
+  if (s.salmonella !== "not_tested" && (!s.salmonellaTestedOn || !isIsoDate(s.salmonellaTestedOn) || s.salmonellaTestedOn > today)) return bad("salmonellaTestedOn", "Enter the date of the salmonella test");
+  if (s.healthNotes === "") return bad("healthNotes", "Say what was seen");
+  return { source: s };
+}
 
 type Base = { id: string; at: string; personId: string };
 export type AssistEvent = Base &
@@ -55,7 +138,8 @@ export type DayState = {
   id: string;
   date: string;
   finishedAt: string | null;
-  batch: { id: string; code: string; breed: string; arrivalDate: string | null; birdsSet: number } | null;
+  /** The birds being slaughtered: one of the farm's batches, or with `source` set, birds whose details were typed in. */
+  batch: { id: string; code: string; breed: string; arrivalDate: string | null; birdsSet: number | null; source: BirdSource | null } | null;
   stunner: { ok: boolean; unit: StunnerUnit; at: string } | null;
   fci: { birdsReceived: number; deadOnArrival: number; at: string } | null;
   /** When the first bird went in a cone. */
@@ -136,7 +220,7 @@ export type AssistState = {
   /** Staging only: a finished day can be put aside to practise again. */
   practice: boolean;
   device: { id: string; name: string };
-  farm: { name: string; cph: string | null };
+  farm: { name: string; cph: string | null; fsaApprovalNumber: string | null };
   people: { id: string; name: string }[];
   presence: { station: Station; personId: string; thisDevice: boolean }[];
   /** Batches to choose from, when today's slaughter has none yet or has not started. */

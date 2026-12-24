@@ -11,7 +11,7 @@ import { getFarmWithUsers } from "@/server/data";
 import { orNotFound, routeId } from "@/server/pages";
 import { canManageAllUsers } from "@/server/permissions";
 import { requireZmmcUser } from "@/server/session";
-import { addFarmUserAction, setFarmStatusAction, updateFarmProfileAdminAction, viewAsFarmAction } from "../../../actions";
+import { addFarmUserAction, setFarmStatusAction, setFsaApprovalAction, updateFarmProfileAdminAction, viewAsFarmAction } from "../../../actions";
 
 export const metadata: Metadata = { title: "Farm" };
 
@@ -93,6 +93,7 @@ export default async function AdminFarmPage({
           <Item label="Email" value={farm.contactEmail} />
           <Item label="Address" value={address || null} />
           <Item label="Slaughter day" value={weekdayName(farm.slaughterWeekday)} />
+          <Item label="FSA approval" value={farm.fsaApprovalNumber ?? "Not approved"} />
         </dl>
         <details className="mt-4">
           <summary className="min-h-11 cursor-pointer py-2 text-base font-medium text-teal">Edit details</summary>
@@ -142,6 +143,21 @@ export default async function AdminFarmPage({
           </details>
         ) : null}
       </section>
+
+      {isAdmin ? (
+        <section aria-labelledby="fsa" className={cardClass}>
+          <h2 id="fsa" className="mb-1 font-serif text-2xl font-semibold text-teal">
+            FSA approved site
+          </h2>
+          <p className="mb-3 text-sm text-muted">
+            Enter the number once the FSA has approved this site. Only then can Slaughter Assist take birds from other farms here. The farm can see this but cannot change it.
+          </p>
+          <ActionForm action={setFsaApprovalAction} submitLabel="Save approval" submitClassName={secondaryButtonClass} className="space-y-4">
+            <input type="hidden" name="farmId" value={farm.id} />
+            <Field label="FSA approval number" name="approvalNumber" defaultValue={farm.fsaApprovalNumber ?? ""} maxLength={20} autoComplete="off" hint="Leave empty if the site is not approved." />
+          </ActionForm>
+        </section>
+      ) : null}
 
       {isAdmin ? (
         <section aria-labelledby="status" className={cardClass}>

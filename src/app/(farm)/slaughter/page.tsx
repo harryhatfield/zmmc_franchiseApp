@@ -61,6 +61,7 @@ export default async function SlaughterPage() {
               <span className="text-sm text-muted">
                 {d.birds} {d.birds === 1 ? "bird" : "birds"} · {d.unfit} unfit
                 {d.batchCode ? ` · batch ${d.batchCode}` : ""}
+                {d.otherFarm ? ` · birds from ${d.otherFarm}` : ""}
                 {d.day.finishedAt ? " · finished" : " · in progress"}
                 {d.seasonStatus !== "active" ? ` · ${d.seasonName}` : ""}
               </span>

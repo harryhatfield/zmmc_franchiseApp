@@ -4,13 +4,14 @@ import { type ReactNode, useEffect, useState } from "react";
 import {
   CONES,
   type DayState,
-  FCI_CHECKS,
   REJECT_REASONS,
+  SALMONELLA,
   type RejectReason,
   type StunnerUnit,
   birdsToGo,
   clock,
   coneView,
+  fciChecks,
   mortalityPercent,
   stunnerChecks,
   wasteClass,
@@ -152,12 +153,15 @@ function Stepper({ title, value, onChange, note }: { title: string; value: strin
 export function Fci({ assist, onDone, onStunner, onBatch }: { assist: Assist; onDone: () => void; onStunner: () => void; onBatch: () => void }) {
   const day = assist.day!;
   const batch = day.batch!;
-  const [received, setReceived] = useState(String(day.fci?.birdsReceived ?? batch.birdsSet));
+  const { source } = batch;
+  const checks = fciChecks(source);
+  // Typed-in birds have to be counted in, so the number received starts empty.
+  const [received, setReceived] = useState(String(day.fci?.birdsReceived ?? (source ? "" : (batch.birdsSet ?? ""))));
   const [doa, setDoa] = useState(String(day.fci?.deadOnArrival ?? 0));
-  const [ticks, setTicks] = useState(FCI_CHECKS.map(() => false));
+  const [ticks, setTicks] = useState(checks.map(() => false));
   const birds = Number(received) || 0;
   const dead = Number(doa) || 0;
-  const { cph, name } = assist.state!.farm;
+  const { cph, name } = source ? { cph: source.cph, name: source.farmName } : assist.state!.farm;
   const problem = birds < 1 ? "Enter the birds received" : dead > birds ? "More dead than received: check the numbers" : !ticks.every(Boolean) ? `Tick all three FCI checks to ${day.startedAt ? "save" : "start"}` : null;
   return (
     <main className="grid min-h-0 flex-1 grid-cols-[350px_minmax(0,1fr)] gap-6 px-6 py-5">
@@ -168,15 +172,32 @@ export function Fci({ assist, onDone, onStunner, onBatch }: { assist: Assist; on
           <Row label="CPH" warn={!cph}>
             {cph ?? "Not set. Add it in Settings"}
           </Row>
-          <Row label="Breed">{BREEDS[batch.breed] ?? batch.breed}</Row>
-          <Row label="Chicks arrived">{batch.arrivalDate ? formatDate(batch.arrivalDate) : "Not set"}</Row>
+          <Row label="Breed">
+            {BREEDS[batch.breed] ?? batch.breed}
+            {source ? `, ${source.ageWeeks} weeks` : ""}
+          </Row>
+          {source ? (
+            <>
+              <Row label="Medicines">{source.withdrawalEnded ? `Ended ${formatDate(source.withdrawalEnded)}` : "None"}</Row>
+              <Row label="Salmonella" warn={source.salmonella === "positive"}>
+                {SALMONELLA.find((s) => s.value === source.salmonella)!.label}
+              </Row>
+              {source.healthNotes ? (
+                <Row label="Health" warn>
+                  <span className="line-clamp-1">{source.healthNotes}</span>
+                </Row>
+              ) : null}
+            </>
+          ) : (
+            <Row label="Chicks arrived">{batch.arrivalDate ? formatDate(batch.arrivalDate) : "Not set"}</Row>
+          )}
           {batch.arrivalDate ? <Row label="Age today">{age(batch.arrivalDate)}</Row> : null}
-          <Row label="Birds set">{batch.birdsSet}</Row>
-          <Row label="Birds received">{birds}</Row>
+          <Row label="Birds set">{batch.birdsSet ?? "Not given"}</Row>
+          {source ? null : <Row label="Birds received">{birds}</Row>}
         </dl>
         <div className="flex items-baseline justify-between gap-3 rounded-xl bg-white px-[18px] py-4">
           <span className="text-xl font-bold">Mortality</span>
-          <span className="text-[44px] leading-none font-bold">{mortalityPercent(batch.birdsSet, birds).toFixed(1)}%</span>
+          <span className={`leading-none font-bold ${batch.birdsSet && birds ? "text-[44px]" : "text-xl"}`}>{!batch.birdsSet ? "Not given" : birds ? `${mortalityPercent(batch.birdsSet, birds).toFixed(1)}%` : "Count birds in"}</span>
         </div>
         <Tap id="fci-stunner" onTap={onStunner} className="mt-auto flex min-h-12 items-center justify-between text-lg !font-normal">
           <span className="text-muted">Stunner check, {formatTime(day.stunner!.at)}</span>
@@ -184,7 +205,7 @@ export function Fci({ assist, onDone, onStunner, onBatch }: { assist: Assist; on
         </Tap>
         {day.startedAt ? null : (
           <Tap id="fci-batch" onTap={onBatch} className="min-h-20 border-2 border-teal text-lg !font-semibold">
-            Wrong batch? Change it
+            {source ? "Wrong details? Change them" : "Wrong batch? Change it"}
           </Tap>
         )}
       </section>
@@ -204,7 +225,7 @@ export function Fci({ assist, onDone, onStunner, onBatch }: { assist: Assist; on
         </div>
         <section className="flex flex-col gap-3 rounded-[14px] border border-teal/15 bg-white p-5">
           <h2 className="text-xl font-bold">Confirm the FCI</h2>
-          {FCI_CHECKS.map((label, i) => (
+          {checks.map((label, i) => (
             <CheckRow key={label} id={`fci-${i}`} size="small" label={label} on={ticks[i]} onTap={() => setTicks((t) => t.map((v, j) => (j === i ? !v : v)))} />
           ))}
         </section>

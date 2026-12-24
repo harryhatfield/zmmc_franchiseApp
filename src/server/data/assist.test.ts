@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/connect";
-import { coneFills, deviceCodes, farmDevices, farms, slaughterBirds, slaughterDays, users } from "@/db/schema";
-import type { AssistEvent } from "@/lib/assist";
+import { coneFills, deviceCodes, farmDevices, farms, slaughterBirds, slaughterChecks, slaughterDays, slaughterSources, users } from "@/db/schema";
+import type { AssistEvent, BirdSource } from "@/lib/assist";
 import { todayInLondon } from "@/lib/dates";
 import { createTestDb } from "@/test/db";
 import type { Actor } from "../permissions";
@@ -22,14 +22,17 @@ import {
   getAssistSetup,
   getAssistState,
   getSlaughterDay,
+  listSlaughterDays,
   listBatches,
   pairDevice,
   recordAssistEvents,
   removeSlaughterPerson,
   removeSlaughterRecord,
   revokeDevice,
+  setFsaApproval,
   setPracticeDayAside,
   splitBrood,
+  startOtherSlaughter,
 } from ".";
 
 let db: Db;
@@ -242,6 +245,69 @@ describe("a slaughter day on the iPads", () => {
     expect((await send(dayId, [ev("fill", 1, { cone: 4 })])).problems[0].error).toMatch(/finished/);
     await setPracticeDayAside(db, ipad, dayId);
     expect((await getAssistState(db, ipad)).day).toBeNull();
+  });
+
+  describe("birds that are not a batch", () => {
+    const hill: BirdSource = {
+      ownBirds: false, farmName: "Hill Farm", cph: "98/765/4321", address: "1 Lane, RG1 1AA", producerName: "Pat", producerPhone: "01234 567890", vetPractice: "Town Vets",
+      batchRef: "House 2", breed: "Ross 308", ageWeeks: 9, birdsSet: 300, medicines: null, withdrawalEnded: null, salmonella: "negative", salmonellaTestedOn: "2026-01-02", healthNotes: null,
+    };
+    const start = (change: Partial<BirdSource> = {}) => startOtherSlaughter(db, ipad, { personId: tom, source: { ...hill, ...change } });
+    const admin: Actor = { userId: "", role: "zmmc_admin", farmId: null };
+    beforeAll(async () => {
+      const [u] = await db.insert(users).values({ email: "admin@zmmc.example", role: "zmmc_admin" }).returning();
+      admin.userId = u.id;
+    });
+    const approve = (approvalNumber: string | null) => setFsaApproval(db, admin, { farmId: farmA, approvalNumber });
+
+    it("only a ZMMC admin can mark a site as approved", async () => {
+      for (const actor of [owner, staff, ops]) await expect(setFsaApproval(db, actor, { farmId: farmA, approvalNumber: "1234" })).rejects.toThrow(/ZMMC admin/);
+      expect((await approve(" 1234 ")).fsaApprovalNumber).toBe("1234");
+      expect((await approve("")).fsaApprovalNumber).toBeNull();
+    });
+
+    it("another farm's birds need an approved site; the farm's own do not", async () => {
+      await approve(null);
+      await expect(start()).rejects.toThrow(/FSA approved/);
+      expect((await dayNow()).batch?.code).toBe("0127");
+      await start({ ownBirds: true, farmName: "Somewhere else" });
+      expect((await dayNow()).batch).toMatchObject({ code: "House 2", source: { ownBirds: true, farmName: "Alpha Farm", producerName: null } });
+    });
+
+    it("carries the typed FCI through the day and onto the farm's record", async () => {
+      await approve("1234");
+      await send(dayId, [ev("stunner", 400, { unit: "main", ok: true }), ev("fci", 395, { birdsReceived: 5, deadOnArrival: 0 })]);
+      await start({ healthNotes: "Lame birds" });
+      expect(await dayNow()).toMatchObject({ id: dayId, fci: null, batch: { birdsSet: 300, source: { farmName: "Hill Farm" } } });
+      const fill = ev("fill", 200, { cone: 1 });
+      await send(dayId, [ev("fci", 300, { birdsReceived: 1, deadOnArrival: 0 }), fill, ev("out", 100, { fillId: fill.id, reject: null })]);
+      const fci = (await db.select().from(slaughterChecks).where(eq(slaughterChecks.slaughterDayId, dayId))).find((c) => c.kind === "fci" && c.isCurrent);
+      expect(fci).toMatchObject({ birdsSet: 300, confirmed: [expect.stringMatching(/signed by the producer/), expect.any(String), expect.stringMatching(/vet/)] });
+      await expect(start({ batchRef: "House 3" })).rejects.toThrow(/has started/);
+      await finishAssistDay(db, ipad, { slaughterDayId: dayId, personId: tom });
+      const [day] = await db.select().from(slaughterDays).where(eq(slaughterDays.id, dayId));
+      expect((await getAssistRecords(db, owner, day)).sources).toMatchObject([{ person: "Tom", source: { farmName: "Hill Farm", siteApprovalNumber: "1234" } }]);
+      expect((await listSlaughterDays(db, owner)).find((d) => d.day.id === dayId)).toMatchObject({ batchCode: "House 2", otherFarm: "Hill Farm" });
+    });
+
+    it("keeps what was typed before when it is changed, or a batch is picked instead", async () => {
+      await approve("1234");
+      await start();
+      await start({ batchRef: "House 3" });
+      await chooseBatch(db, ipad, batchIds[1]);
+      expect((await dayNow()).batch).toMatchObject({ code: "0227", source: null });
+      const rows = await db.select().from(slaughterSources).where(eq(slaughterSources.slaughterDayId, dayId));
+      expect(rows.map((r) => [r.batchRef, r.isCurrent])).toEqual([["House 2", false], ["House 3", false]]);
+    });
+
+    it("starts a day when there is none, for this farm only", async () => {
+      await approve("1234");
+      await db.update(slaughterDays).set({ date: "2019-01-01", finishedAt: new Date() }).where(eq(slaughterDays.id, dayId));
+      await start();
+      expect((await dayNow()).batch?.source?.farmName).toBe("Hill Farm");
+      expect((await getAssistState(db, other)).day).toBeNull();
+      await expect(startOtherSlaughter(db, other, { personId: tom, source: hill })).rejects.toThrow(/not on this farm/);
+    });
   });
 
   it("shows who is on which station, on this farm only", async () => {

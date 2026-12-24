@@ -10,7 +10,7 @@ import Invite from "@/emails/Invite";
 import { sendEmail } from "@/lib/email/send";
 import { env } from "@/lib/env";
 import { type ActionState, actionError, formObject, zodError } from "@/server/actions";
-import { addFarmUser, createFarm, getFarm, recordFeePayment, replaceFeeStatement, saveZmmcDetails, setCostStandards, setFarmStatus, setMortalityAlertBps, setFeeRates, updateFarmProfile } from "@/server/data";
+import { addFarmUser, createFarm, getFarm, recordFeePayment, replaceFeeStatement, saveZmmcDetails, setCostStandards, setFarmStatus, setMortalityAlertBps, setFeeRates, setFsaApproval, updateFarmProfile } from "@/server/data";
 import { parsePercent } from "@/lib/fees";
 import { COST_CATEGORIES, COST_LABELS, parsePerBird } from "@/lib/pnl";
 import { auditLog } from "@/db/schema";
@@ -123,6 +123,19 @@ export async function setFarmStatusAction(_prev: ActionState, formData: FormData
   }
   revalidatePath("/admin", "layout");
   return { ok: "Status saved." };
+}
+
+export async function setFsaApprovalAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireZmmcUser();
+  const parsed = z.object({ farmId: z.uuid(), approvalNumber: z.string().max(40).optional() }).safeParse(formObject(formData));
+  if (!parsed.success) return zodError(parsed.error);
+  try {
+    const farm = await setFsaApproval(getDb(), user, parsed.data);
+    revalidatePath("/admin", "layout");
+    return { ok: farm.fsaApprovalNumber ? "Saved. This site can now slaughter other farms' birds." : "Saved. This site can only slaughter its own birds." };
+  } catch (error) {
+    return actionError(error);
+  }
 }
 
 const feeRatesSchema = z.object({

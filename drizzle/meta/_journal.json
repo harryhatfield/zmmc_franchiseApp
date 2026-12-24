@@ -120,6 +120,13 @@
       "when": 1798054805381,
       "tag": "0016_slaughter_assist",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798102479061,
+      "tag": "0017_other_birds",
+      "breakpoints": true
     }
   ]
 }

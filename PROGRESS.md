@@ -199,6 +199,9 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
   - Owner sets up iPads and names at `/slaughter/assist`. Staff tap a name, no sign in. Farm CPH in Settings.
   - Stunner check, FCI with mortality and DOA, five cone timers (90 seconds), rejects with class 2 or 3, undo, finish.
   - Works without a signal, and several iPads share one count.
+- [x] **Birds that are not a batch** (Harry, 24/12/2026; Vitest: 343 tests in total; browser walkthrough). Migration `0017_other_birds`.
+  - "New slaughter" on the batch page: whose birds, the birds, medicines and health, typed from the FCI.
+  - Another farm's birds only at an FSA approved site. A ZMMC admin enters the approval number at Admin > Farms > the farm.
 - [ ] **Stage 2:** evisceration and clean room. **Stage 3:** packing records and the inspector's report. **Stage 4:** van.
 
 ## Planned: farm supplies

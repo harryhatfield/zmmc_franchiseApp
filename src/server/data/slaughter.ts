@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Db } from "@/db/connect";
-import { batches, chillEntries, coneFills, farms, fridgeReadings, seasons, slaughterBirds, slaughterDays, slaughterPeople, users } from "@/db/schema";
+import { batches, chillEntries, coneFills, farms, fridgeReadings, seasons, slaughterBirds, slaughterDays, slaughterPeople, slaughterSources, users } from "@/db/schema";
 import { isIsoDate } from "@/lib/dates";
 import { REJECT_REASONS, type RejectReason, wasteClass } from "@/lib/assist";
 import { UNFIT_REASONS, type UnfitReason, fridgeStatus, isAlertReading, slaughterSummary } from "@/lib/slaughter";
@@ -21,13 +21,15 @@ export async function listSlaughterDays(db: Db, actor: Actor, farmId?: string) {
       day: slaughterDays,
       seasonName: seasons.name,
       seasonStatus: seasons.status,
-      batchCode: batches.code,
+      batchCode: sql<string | null>`coalesce(${batches.code}, ${slaughterSources.batchRef})`,
+      otherFarm: sql<string | null>`case when not ${slaughterSources.ownBirds} then ${slaughterSources.farmName} end`,
       birds: sql<number>`(select count(*) from ${slaughterBirds} b where b.slaughter_day_id = ${slaughterDays.id} and b.is_current)::int`,
       unfit: sql<number>`(select count(*) from ${slaughterBirds} b where b.slaughter_day_id = ${slaughterDays.id} and b.is_current and not b.fit)::int`,
     })
     .from(slaughterDays)
     .innerJoin(seasons, eq(seasons.id, slaughterDays.seasonId))
     .leftJoin(batches, eq(batches.id, slaughterDays.batchId))
+    .leftJoin(slaughterSources, and(eq(slaughterSources.slaughterDayId, slaughterDays.id), eq(slaughterSources.isCurrent, true)))
     .where(and(eq(slaughterDays.farmId, scoped), actor.role === "farm_staff" ? eq(seasons.status, "active") : undefined))
     .orderBy(desc(slaughterDays.date));
 }

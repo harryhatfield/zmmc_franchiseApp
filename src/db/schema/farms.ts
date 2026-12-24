@@ -17,6 +17,9 @@ export const farms = pgTable("farms", {
   slaughterWeekday: integer("slaughter_weekday").notNull().default(2),
   // County parish holding number, "12/345/6789". Shown on the food chain information.
   cph: text("cph"),
+  // Set by ZMMC only, once the FSA has approved the site as a slaughterhouse. Approval is site by site.
+  // Without it the site may only slaughter birds it reared itself.
+  fsaApprovalNumber: text("fsa_approval_number"),
   contactName: text("contact_name"),
   contactEmail: text("contact_email"),
   contactPhone: text("contact_phone"),

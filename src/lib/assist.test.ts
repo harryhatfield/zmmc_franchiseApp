@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type AssistEvent, type DayState, applyEvents, birdsToGo, clock, coneView, mortalityPercent, wasteClass } from "./assist";
+import { type AssistEvent, type BirdSource, type DayState, applyEvents, birdsToGo, checkSource, clock, coneView, fciChecks, mortalityPercent, wasteClass } from "./assist";
 
 const start = Date.parse("2027-04-13T08:00:00Z");
 const at = (seconds: number) => new Date(start + seconds * 1000).toISOString();
@@ -49,4 +49,29 @@ describe("rules", () => {
     expect(mortalityPercent(270, 280)).toBe(0);
   });
   it("shows minutes and seconds", () => expect(clock(65)).toBe("1:05"));
+});
+
+describe("FCI typed in for other birds", () => {
+  const ok: BirdSource = {
+    ownBirds: false, farmName: " Hill  Farm ", cph: "123456789", address: "1 Lane, RG1 1AA", producerName: "Pat", producerPhone: "01234 567890", vetPractice: "Town Vets",
+    batchRef: "House 2", breed: "Ross 308", ageWeeks: 9, birdsSet: null, medicines: null, withdrawalEnded: "2020-01-01", salmonella: "negative", salmonellaTestedOn: "2027-04-01", healthNotes: null,
+  };
+  const check = (change: Partial<BirdSource>) => checkSource({ ...ok, ...change }, "2027-04-13");
+  it("tidies what was typed", () => expect(check({})).toMatchObject({ source: { farmName: "Hill Farm", cph: "12/345/6789", withdrawalEnded: null } }));
+  it("needs the other farm's details, but not for the farm's own birds", () => {
+    for (const field of ["farmName", "cph", "address", "producerName", "producerPhone", "vetPractice"] as const) {
+      expect(check({ [field]: "" })).toMatchObject({ field });
+      expect(check({ [field]: "", ownBirds: true })).toHaveProperty("source");
+    }
+  });
+  it("refuses birds still in a withdrawal period", () => {
+    expect(check({ medicines: "Amoxicillin", withdrawalEnded: "2027-04-14" })).toMatchObject({ error: expect.stringMatching(/do not slaughter/) });
+    expect(check({ medicines: "Amoxicillin", withdrawalEnded: "2027-04-13" })).toHaveProperty("source");
+    expect(check({ medicines: " ", withdrawalEnded: "2027-04-13" })).toMatchObject({ field: "medicines" });
+  });
+  it("asks for the vet's agreement when the FCI shows disease", () => {
+    expect(fciChecks(ok)[2]).toMatch(/No signs/);
+    expect(fciChecks({ ...ok, healthNotes: "Lame birds" })[2]).toMatch(/vet/);
+    expect(fciChecks({ ...ok, salmonella: "positive" })[2]).toMatch(/vet/);
+  });
 });

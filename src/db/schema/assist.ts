@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, index, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, date, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { users } from "./auth";
 import { correction, correctionComplete } from "./corrections";
 import { slaughterCheckEnum, stunnerUnitEnum } from "./enums";
@@ -123,5 +123,58 @@ export const coneFills = pgTable(
     index("cone_fills_day_idx").on(t.slaughterDayId, t.startedAt),
     check("cone_fills_cone_range", sql`${t.cone} between 1 and 5`),
     correctionComplete("cone_fills_correction_complete", t),
+  ],
+);
+
+/**
+ * Food safety record: the food chain information typed in for birds that are not one of the farm's
+ * batches, which may be another farm's. A slaughter day has either a batch or one current row here.
+ */
+export const slaughterSources = pgTable(
+  "slaughter_sources",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    farmId: farmId(),
+    slaughterDayId: uuid("slaughter_day_id")
+      .notNull()
+      .references(() => slaughterDays.id),
+    ownBirds: boolean("own_birds").notNull(),
+    // Where the birds were reared. For the farm's own birds, copied from the farm that day.
+    farmName: text("farm_name").notNull(),
+    cph: text("cph"),
+    address: text("address"),
+    producerName: text("producer_name"),
+    producerPhone: text("producer_phone"),
+    vetPractice: text("vet_practice"),
+    batchRef: text("batch_ref").notNull(),
+    breed: text("breed").notNull(),
+    ageWeeks: integer("age_weeks").notNull(),
+    birdsSet: integer("birds_set"),
+    // Null: none given.
+    medicines: text("medicines"),
+    withdrawalEnded: date("withdrawal_ended"),
+    salmonella: text("salmonella").$type<"negative" | "positive" | "not_tested">().notNull(),
+    salmonellaTestedOn: date("salmonella_tested_on"),
+    // Disease, or more deaths than usual. Null: none.
+    healthNotes: text("health_notes"),
+    // The slaughtering site's FSA approval number on the day.
+    siteApprovalNumber: text("site_approval_number"),
+    personId: uuid("person_id").references(() => slaughterPeople.id),
+    deviceId: uuid("device_id").references(() => farmDevices.id),
+    ...correction(),
+    createdAt: createdAt(),
+    createdBy: createdBy(),
+  },
+  (t) => [
+    uniqueIndex("slaughter_sources_one_per_day_uq").on(t.slaughterDayId).where(sql`${t.isCurrent}`),
+    check(
+      "slaughter_sources_other_farm",
+      sql`${t.ownBirds} or (${t.siteApprovalNumber} is not null and ${t.cph} is not null and ${t.address} is not null and ${t.producerName} is not null and ${t.producerPhone} is not null and ${t.vetPractice} is not null)`,
+    ),
+    check("slaughter_sources_age", sql`${t.ageWeeks} between 1 and 200`),
+    check("slaughter_sources_birds_set", sql`${t.birdsSet} is null or ${t.birdsSet} between 1 and 100000`),
+    check("slaughter_sources_medicines", sql`(${t.medicines} is null) = (${t.withdrawalEnded} is null)`),
+    check("slaughter_sources_salmonella", sql`${t.salmonella} in ('negative', 'positive', 'not_tested') and (${t.salmonella} = 'not_tested') = (${t.salmonellaTestedOn} is null)`),
+    correctionComplete("slaughter_sources_correction_complete", t),
   ],
 );

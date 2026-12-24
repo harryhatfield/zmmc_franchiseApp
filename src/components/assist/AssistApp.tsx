@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { type Station } from "@/lib/assist";
 import { formatDate, formatDateWithDay, formatTime } from "@/lib/format";
 import { Cones, Fci, Finish, Stunner } from "./Slaughter";
+import { OtherBirds } from "./OtherBirds";
 import { DarkHead, Roundel, Stage, Tap, darkButton, gold, outline, solid, useScreenOn, useSettle } from "./parts";
 import { type Assist, useAssist } from "./useAssist";
 
@@ -286,6 +287,8 @@ function PickBatch({ assist, onDone, onBack }: { assist: Assist; onDone: () => v
   const { batches } = assist.state!;
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Details already typed in: "Change them" opens them straight away.
+  const [typing, setTyping] = useState(Boolean(assist.day?.batch?.source));
   const pick = async (batchId: string) => {
     if (busy) return;
     setBusy(true);
@@ -294,12 +297,13 @@ function PickBatch({ assist, onDone, onBack }: { assist: Assist; onDone: () => v
     setError(problem);
     if (!problem) onDone();
   };
+  if (typing) return <OtherBirds assist={assist} onBack={() => setTyping(false)} onDone={onDone} />;
   const sorted = [...batches].sort((a, b) => Number(b.dueThisWeek) - Number(a.dueThisWeek));
   return (
     <Stage dark>
       <DarkHead
         title="Which batch today?"
-        sub={batches.length ? "Tap the batch being slaughtered." : "There are no batches on pasture in the current season. Add one in the app under Seasons."}
+        sub={batches.length ? "Tap the batch being slaughtered. If it is not here, tap New slaughter." : "There are no batches on pasture in the current season. Tap New slaughter to enter the birds."}
         action={
           <Tap id="batch-back" onTap={onBack} className={darkButton}>
             Back to stations
@@ -321,6 +325,10 @@ function PickBatch({ assist, onDone, onBack }: { assist: Assist; onDone: () => v
             {b.dueThisWeek ? <span className="text-lg">Due this week</span> : null}
           </Tap>
         ))}
+        <Tap id="new-slaughter" onTap={() => setTyping(true)} className="flex flex-col items-center justify-center gap-2 border-2 border-dashed border-gold px-4 text-cream">
+          <span className="text-[34px] leading-none">New slaughter</span>
+          <span className="text-lg font-normal">Not listed? Enter the FCI details</span>
+        </Tap>
       </main>
     </Stage>
   );

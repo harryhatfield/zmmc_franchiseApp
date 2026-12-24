@@ -42,6 +42,12 @@ export default async function AssistSetupPage() {
         </p>
       )}
 
+      <p className="text-muted">
+        {farm.fsaApprovalNumber
+          ? `FSA approved site, number ${farm.fsaApprovalNumber}. Birds from other farms can be slaughtered here.`
+          : "This site is not FSA approved, so it can only slaughter birds reared here. ZMMC changes this once the FSA approves the site."}
+      </p>
+
       <section aria-labelledby="people" className={cardClass}>
         <h2 id="people" className="mb-1 font-serif text-2xl font-semibold text-teal">
           Names

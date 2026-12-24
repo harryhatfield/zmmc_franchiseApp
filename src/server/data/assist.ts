@@ -1,17 +1,20 @@
 import { createHash, randomBytes, randomInt } from "node:crypto";
 import { and, asc, desc, eq, gt, gte, inArray, isNull, lte, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db/connect";
-import { batches, coneFills, deviceCodes, farmDevices, farms, seasons, slaughterBirds, slaughterChecks, slaughterDays, slaughterPeople } from "@/db/schema";
+import { batches, coneFills, deviceCodes, farmDevices, farms, seasons, slaughterBirds, slaughterChecks, slaughterDays, slaughterPeople, slaughterSources } from "@/db/schema";
 import {
   type AssistEvent,
   type AssistState,
   BLEED_SECONDS,
+  type BirdSource,
   CONES,
   type DayState,
-  FCI_CHECKS,
+  NOT_APPROVED,
   REJECT_REASONS,
   type Station,
   STATIONS,
+  checkSource,
+  fciChecks,
   stunnerChecks,
   wasteClass,
 } from "@/lib/assist";
@@ -137,8 +140,26 @@ async function currentDay(db: Db, farmId: string, today = todayInLondon()) {
 type DayRow = typeof slaughterDays.$inferSelect;
 const iso = (d: Date) => d.toISOString();
 
+/** The typed-in details of birds that are not one of the farm's batches, if the day has them. */
+export async function currentSource(db: Db, dayId: string) {
+  const [row] = await db.select().from(slaughterSources).where(and(eq(slaughterSources.slaughterDayId, dayId), eq(slaughterSources.isCurrent, true)));
+  return row ?? null;
+}
+
+async function dayBirds(db: Db, day: DayRow): Promise<DayState["batch"]> {
+  if (day.batchId) {
+    const [b] = await db.select().from(batches).where(eq(batches.id, day.batchId));
+    return b ? { id: b.id, code: b.code, breed: b.breed, arrivalDate: b.arrivalDate, birdsSet: b.chicksPlaced, source: null } : null;
+  }
+  const s = await currentSource(db, day.id);
+  if (!s) return null;
+  const { ownBirds, farmName, cph, address, producerName, producerPhone, vetPractice, batchRef, breed, ageWeeks, birdsSet, medicines, withdrawalEnded, salmonella, salmonellaTestedOn, healthNotes } = s;
+  const source: BirdSource = { ownBirds, farmName, cph, address, producerName, producerPhone, vetPractice, batchRef, breed, ageWeeks, birdsSet, medicines, withdrawalEnded, salmonella, salmonellaTestedOn, healthNotes };
+  return { id: s.id, code: batchRef, breed, arrivalDate: null, birdsSet, source };
+}
+
 async function dayState(db: Db, day: DayRow): Promise<DayState> {
-  const [batch] = day.batchId ? await db.select().from(batches).where(eq(batches.id, day.batchId)) : [];
+  const batch = await dayBirds(db, day);
   const checks = await db
     .select()
     .from(slaughterChecks)
@@ -161,7 +182,7 @@ async function dayState(db: Db, day: DayRow): Promise<DayState> {
     id: day.id,
     date: day.date,
     finishedAt: day.finishedAt ? iso(day.finishedAt) : null,
-    batch: batch ? { id: batch.id, code: batch.code, breed: batch.breed, arrivalDate: batch.arrivalDate, birdsSet: batch.chicksPlaced } : null,
+    batch,
     stunner: stunner ? { ok: stunner.kind === "stunner_ok", unit: stunner.unit!, at: iso(stunner.checkedAt) } : null,
     fci: fci ? { birdsReceived: fci.birdsReceived!, deadOnArrival: fci.deadOnArrival!, at: iso(fci.checkedAt) } : null,
     startedAt: fills[0] ? iso(fills[0].startedAt) : null,
@@ -183,7 +204,7 @@ async function dayState(db: Db, day: DayRow): Promise<DayState> {
 export async function getAssistState(db: Db, device: Device, opts: { practice?: boolean } = {}): Promise<AssistState> {
   const { farmId } = device;
   const today = todayInLondon();
-  const [farm] = await db.select({ name: farms.name, cph: farms.cph }).from(farms).where(eq(farms.id, farmId));
+  const [farm] = await db.select({ name: farms.name, cph: farms.cph, fsaApprovalNumber: farms.fsaApprovalNumber }).from(farms).where(eq(farms.id, farmId));
   const people = await db
     .select({ id: slaughterPeople.id, name: slaughterPeople.name })
     .from(slaughterPeople)
@@ -255,15 +276,69 @@ export async function chooseBatch(db: Db, device: Device, batchId: string): Prom
     return;
   }
   if (day.batchId === batchId) return;
+  await clearBirds(db, device, day);
+  await db.update(slaughterDays).set({ batchId, seasonId: row.batch.seasonId }).where(eq(slaughterDays.id, day.id));
+}
+
+/** Before the first bird only: the day's birds are changing, so their details and the FCI no longer stand. */
+async function clearBirds(db: Db, device: Device, day: DayRow) {
   if (day.finishedAt) throw new ValidationError("Slaughter has finished for today.");
   const state = await dayState(db, day);
-  if (state.startedAt || state.passed + state.rejected > 0) throw new ValidationError("Slaughter has started, so the batch cannot be changed.");
-  await db.update(slaughterDays).set({ batchId, seasonId: row.batch.seasonId }).where(eq(slaughterDays.id, day.id));
-  // The FCI was for the other batch: it has to be confirmed again.
+  if (state.startedAt || state.passed + state.rejected > 0) throw new ValidationError("Slaughter has started, so the birds cannot be changed.");
+  const changed = { isCurrent: false, correctedBy: device.createdBy, correctedAt: new Date(), correctionReason: "Birds changed before slaughter" };
+  await db.update(slaughterSources).set(changed).where(and(eq(slaughterSources.slaughterDayId, day.id), eq(slaughterSources.isCurrent, true)));
   await db
     .update(slaughterChecks)
-    .set({ isCurrent: false, correctedBy: device.createdBy, correctedAt: new Date(), correctionReason: "Batch changed" })
+    .set(changed)
     .where(and(eq(slaughterChecks.slaughterDayId, day.id), eq(slaughterChecks.kind, "fci"), eq(slaughterChecks.isCurrent, true)));
+}
+
+/**
+ * Starts today's slaughter with birds that are not one of the farm's batches, their food chain
+ * information typed in; or changes those details before the first bird. Another farm's birds need
+ * an FSA approved site: the small-scale exemption covers only birds slaughtered where they were reared.
+ */
+export async function startOtherSlaughter(db: Db, device: Device, input: { personId: string; source: BirdSource }): Promise<void> {
+  const { farmId } = device;
+  const today = todayInLondon();
+  if (!(await isOnFarm(db, farmId, input.personId))) throw new ValidationError("That name is not on this farm's list.");
+  const checked = checkSource(input.source, today);
+  if ("error" in checked) throw new ValidationError(`${checked.error}.`);
+  const [farm] = await db.select().from(farms).where(eq(farms.id, farmId));
+  const { source } = checked;
+  if (!source.ownBirds && !farm.fsaApprovalNumber) throw new ValidationError(NOT_APPROVED);
+  const details = source.ownBirds
+    ? {
+        ...source,
+        farmName: farm.name,
+        cph: farm.cph,
+        address: [farm.addressLine1, farm.addressLine2, farm.town, farm.postcode].filter(Boolean).join(", ") || null,
+        producerName: null,
+        producerPhone: null,
+        vetPractice: null,
+      }
+    : source;
+
+  let day = await currentDay(db, farmId, today);
+  if (day) {
+    await clearBirds(db, device, day);
+    await db.update(slaughterDays).set({ batchId: null }).where(eq(slaughterDays.id, day.id));
+  } else {
+    const [season] = await db.select({ id: seasons.id }).from(seasons).where(and(eq(seasons.farmId, farmId), eq(seasons.status, "active"))).orderBy(desc(seasons.year));
+    if (!season) throw new ValidationError("The farm has no current season. The owner sets one in the farm app under Seasons.");
+    try {
+      [day] = await db.insert(slaughterDays).values({ farmId, seasonId: season.id, date: today, createdBy: device.createdBy }).returning();
+    } catch (error) {
+      if (isUniqueViolation(error)) throw new ValidationError("Another iPad has just started today's slaughter. Go back and look at the batch.");
+      throw error;
+    }
+  }
+  try {
+    await db.insert(slaughterSources).values({ ...details, farmId, slaughterDayId: day.id, siteApprovalNumber: farm.fsaApprovalNumber, personId: input.personId, deviceId: device.id, createdBy: device.createdBy });
+  } catch (error) {
+    if (isUniqueViolation(error)) throw new ValidationError("Another iPad has just entered today's birds. Go back and check them.");
+    throw error;
+  }
 }
 
 async function deviceDay(db: Db, device: Device, dayId: string) {
@@ -330,11 +405,11 @@ async function saveEvent(db: Db, device: Device, day: DayRow, e: AssistEvent): P
 
     case "fci": {
       if (e.birdsReceived < 1 || e.birdsReceived > 20_000 || e.deadOnArrival < 0 || e.deadOnArrival > e.birdsReceived) throw new ValidationError("Check the bird numbers.");
-      const [batch] = day.batchId ? await db.select({ birdsSet: batches.chicksPlaced }).from(batches).where(eq(batches.id, day.batchId)) : [];
+      const batch = await dayBirds(db, day);
       if (!batch) throw new ValidationError("Choose the batch first.");
       await db
         .insert(slaughterChecks)
-        .values({ ...base, kind: "fci", checkedAt: at, birdsSet: batch.birdsSet, birdsReceived: e.birdsReceived, deadOnArrival: e.deadOnArrival, confirmed: FCI_CHECKS })
+        .values({ ...base, kind: "fci", checkedAt: at, birdsSet: batch.birdsSet, birdsReceived: e.birdsReceived, deadOnArrival: e.deadOnArrival, confirmed: fciChecks(batch.source) })
         .onConflictDoNothing({ target: slaughterChecks.id });
       return;
     }
@@ -479,5 +554,11 @@ export async function getAssistRecords(db: Db, actor: Actor, day: DayRow) {
     .from(slaughterBirds)
     .where(and(eq(slaughterBirds.slaughterDayId, day.id), eq(slaughterBirds.isCurrent, true)));
   const [finisher] = day.finishedPersonId ? await db.select({ name: slaughterPeople.name }).from(slaughterPeople).where(eq(slaughterPeople.id, day.finishedPersonId)) : [];
-  return { checks, shortestBleed: bleed.shortest, class2: bleed.class2, class3: bleed.class3, finishedBy: finisher?.name ?? null };
+  const sources = await db
+    .select({ source: slaughterSources, person: slaughterPeople.name })
+    .from(slaughterSources)
+    .leftJoin(slaughterPeople, eq(slaughterPeople.id, slaughterSources.personId))
+    .where(eq(slaughterSources.slaughterDayId, day.id))
+    .orderBy(asc(slaughterSources.createdAt));
+  return { checks, sources, shortestBleed: bleed.shortest, class2: bleed.class2, class3: bleed.class3, finishedBy: finisher?.name ?? null };
 }

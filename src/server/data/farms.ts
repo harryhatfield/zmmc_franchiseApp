@@ -226,3 +226,17 @@ export async function setFarmStatus(db: Db, actor: Actor, input: { farmId: strin
   if (!farm) throw new NotFoundError("Farm not found.");
   return farm;
 }
+
+/**
+ * The site's FSA approval number, or none. ZMMC admins only (Harry, 24/12/2026): it is what lets a
+ * site slaughter another farm's birds.
+ */
+export async function setFsaApproval(db: Db, actor: Actor, input: { farmId: string; approvalNumber?: string | null }): Promise<Farm> {
+  if (!canManageAllUsers(actor)) throw new ForbiddenError("Only a ZMMC admin can change a site's FSA approval.");
+  await resolveFarmScope(db, actor, input.farmId, { entity: "farm", entityId: input.farmId, action: "farm_data.update" });
+  const number = cleanText(input.approvalNumber, "Approval number", 20);
+  if (number && !/\d/.test(number)) throw new ValidationError("Enter the approval number the FSA gave the site.");
+  const [farm] = await db.update(farms).set({ fsaApprovalNumber: number }).where(eq(farms.id, input.farmId)).returning();
+  if (!farm) throw new NotFoundError("Farm not found.");
+  return farm;
+}
