@@ -202,7 +202,11 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
 - [x] **Birds that are not a batch** (Harry, 24/12/2026; Vitest: 343 tests in total; browser walkthrough). Migration `0017_other_birds`.
   - "New slaughter" on the batch page: whose birds, the birds, medicines and health, typed from the FCI.
   - Another farm's birds only at an FSA approved site. A ZMMC admin enters the approval number at Admin > Farms > the farm.
-- [ ] **Stage 2:** evisceration and clean room. **Stage 3:** packing records and the inspector's report. **Stage 4:** van.
+- [x] **Stage 2: evisceration and clean room** (Harry, 24/12/2026; Vitest: 357 tests in total; four-iPad walkthrough in Chrome). Migration `0018_evisceration_and_racks`.
+  - Evisceration, an iPad each: birds, part and whole rejects, knife change every 5 birds and after any reject.
+  - Clean room: birds onto racks (alert at 150), pre-chill room every 15 minutes, rack into the chiller, chiller readings, a bird probe if it goes back above 4 °C, close the day.
+  - Includes the 4 °C fridge alert from pull request 33.
+- [ ] **Stage 3:** packing records and the inspector's report. **Stage 4:** van.
 
 ## Planned: farm supplies
 

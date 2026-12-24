@@ -4,9 +4,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import {
   CONES,
   type DayState,
-  REJECT_REASONS,
   SALMONELLA,
-  type RejectReason,
   type StunnerUnit,
   birdsToGo,
   clock,
@@ -14,11 +12,11 @@ import {
   fciChecks,
   mortalityPercent,
   stunnerChecks,
-  wasteClass,
 } from "@/lib/assist";
 import { daysBetween, todayInLondon } from "@/lib/dates";
 import { formatDate, formatTime } from "@/lib/format";
 import { BLUE, CheckRow, Tap, gold, outline, solid, useSettle } from "./parts";
+import { RejectSheet } from "./RejectSheet";
 import type { Assist } from "./useAssist";
 
 const BREEDS: Record<string, string> = { hubbard_787: "Hubbard 787", hubbard_757: "Hubbard 757" };
@@ -335,65 +333,19 @@ export function Cones({ assist, onFinish }: { assist: Assist; onFinish: () => vo
           </Tap>
         </div>
       </footer>
-      {reject ? <RejectSheet key={reject.fillId} cone={reject.cone} assist={assist} fillId={reject.fillId} onClose={() => setRejecting(null)} /> : null}
+      {reject ? (
+        <RejectSheet
+          key={reject.fillId}
+          title={`Reject bird, cone ${reject.cone}`}
+          sub="The bird has bled out. Saving this frees the cone."
+          onClose={() => setRejecting(null)}
+          onSave={({ reason, vet }) => {
+            assist.record({ type: "out", fillId: reject.fillId, reject: { reason, vet } });
+            setRejecting(null);
+          }}
+        />
+      ) : null}
     </>
-  );
-}
-
-function RejectSheet({ cone, fillId, assist, onClose }: { cone: number; fillId: string; assist: Assist; onClose: () => void }) {
-  const [reason, setReason] = useState<RejectReason | null>(null);
-  const [vet, setVet] = useState(false);
-  const disease = reason !== null && wasteClass(reason, false) === 2;
-  const two = disease || vet;
-  const klass = "flex min-h-[124px] flex-col justify-center gap-1.5 border-[3px] px-6 text-left";
-  return (
-    <div role="dialog" aria-label={`Reject bird, cone ${cone}`} className="absolute inset-x-0 top-[76px] bottom-0 flex flex-col gap-5 bg-cream-50 px-8 py-7">
-      <div className="flex items-center justify-between gap-5">
-        <div>
-          <h1 className="font-serif text-[44px] leading-none font-bold text-teal">Reject bird, cone {cone}</h1>
-          <p className="mt-2 text-[19px] text-muted">The bird has bled out. Saving this frees the cone.</p>
-        </div>
-        <Tap id="reject-cancel" onTap={onClose} className={`min-h-20 px-8 text-xl ${outline}`}>
-          Cancel
-        </Tap>
-      </div>
-      <div className="grid flex-1 grid-cols-[minmax(0,1fr)_440px] gap-8">
-        <div className="flex flex-col gap-3.5">
-          <h2 className="text-[21px] font-bold">Why?</h2>
-          <div className="grid grid-cols-2 gap-3">
-            {REJECT_REASONS.map((r) => (
-              <Tap key={r.value} id={`why-${r.value}`} pressed={reason === r.value} onTap={() => setReason(r.value)} className={`min-h-20 border-2 border-teal px-4 text-left text-[19px] !font-semibold ${reason === r.value ? solid : "bg-white text-teal"}`}>
-                {r.label}
-              </Tap>
-            ))}
-          </div>
-        </div>
-        <div className="flex flex-col gap-3.5">
-          <h2 className="text-[21px] font-bold">Which class?</h2>
-          <Tap id="class-3" pressed={!two} disabled={disease} onTap={() => setVet(false)} className={`${klass} border-teal ${two ? "bg-white text-teal" : solid}`}>
-            <span className="text-[30px]">Class 3</span>
-            <span className="text-lg leading-snug font-medium">{disease ? "Not for birds with signs of disease." : "No stain. Class 3 bin."}</span>
-          </Tap>
-          <button type="button" aria-pressed={two} onClick={() => setVet(true)} className={`cursor-pointer rounded-xl font-bold ${klass}`} style={{ borderColor: BLUE, background: two ? BLUE : "#ffffff", color: two ? "#ffffff" : BLUE }}>
-            <span className="text-[30px]">Class 2</span>
-            <span className="text-lg leading-snug font-medium">{disease ? "Signs of disease. Slash it, stain it blue, class 2 bin." : "If the FSA vet tells you to. Slash it, stain it blue, class 2 bin."}</span>
-          </button>
-          <button
-            type="button"
-            disabled={!reason}
-            onClick={() => {
-              if (!reason) return;
-              assist.record({ type: "out", fillId, reject: { reason, vet } });
-              onClose();
-            }}
-            className="mt-auto min-h-[120px] cursor-pointer rounded-[14px] text-[26px] font-bold text-white"
-            style={{ background: !reason ? "#4b5757" : two ? BLUE : "#0f1818" }}
-          >
-            {!reason ? "Pick a reason first" : two ? "Slashed and stained: save" : "In class 3 bin: save"}
-          </button>
-        </div>
-      </div>
-    </div>
   );
 }
 

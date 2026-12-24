@@ -36,11 +36,14 @@ const byTime = (a: SlaughterRecord, b: SlaughterRecord) => timeOf(a).localeCompa
 export function SlaughterPanel({
   dayId,
   saved,
+  rejectedLater,
   finished,
   editable,
 }: {
   dayId: string;
   saved: SlaughterRecord[];
+  /** Birds that passed the cones and were rejected at evisceration. */
+  rejectedLater: number;
   finished: boolean;
   editable: boolean;
 }) {
@@ -155,6 +158,7 @@ export function SlaughterPanel({
   const chills = all.filter((r): r is ChillRecord => r.kind === "chill");
   const readings = all.filter((r): r is ReadingRecord => r.kind === "reading");
   const summary = slaughterSummary(birds);
+  const toChill = summary.fit - rejectedLater;
   const chilled = chills.reduce((sum, c) => sum + c.birds, 0);
   const fridge = fridgeStatus(readings);
   const pendingIds = new Set(pending.map((p) => p.id));
@@ -287,6 +291,7 @@ export function SlaughterPanel({
         <p aria-live="polite" className="text-lg">
           <strong className="text-3xl tabular-nums">{summary.total}</strong> {summary.total === 1 ? "bird" : "birds"} · {summary.fit} fit ·{" "}
           <span className={summary.unfit ? "font-semibold text-red-900" : ""}>{summary.unfit} unfit</span>
+          {rejectedLater ? ` · ${rejectedLater} of the fit birds rejected later, at evisceration` : ""}
         </p>
         <p className="text-sm text-muted">
           {summary.firstAt ? `First bird ${formatTime(summary.firstAt)}` : "No birds yet"}
@@ -424,8 +429,8 @@ export function SlaughterPanel({
           Into the fridge
         </h2>
         <p aria-live="polite" className="text-lg">
-          <strong className="tabular-nums">{chilled}</strong> of {summary.fit} fit birds in the fridge
-          {summary.fit > chilled ? ` · ${summary.fit - chilled} still to go in` : ""}
+          <strong className="tabular-nums">{chilled}</strong> of {toChill} fit birds in the fridge
+          {toChill > chilled ? ` · ${toChill - chilled} still to go in` : ""}
         </p>
         {editable ? (
           <form onSubmit={addChill} className="flex items-end gap-3" noValidate>

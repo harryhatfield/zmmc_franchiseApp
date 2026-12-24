@@ -38,7 +38,7 @@ export const DELETABLE = [
 ];
 
 /** Food safety records: never deleted, and only the correction fields may change. */
-export const FOOD_SAFETY = ["mortality_entries", "slaughter_birds", "chill_entries", "fridge_readings", "packaging_weights", "slaughter_checks", "cone_fills", "slaughter_sources"];
+export const FOOD_SAFETY = ["mortality_entries", "slaughter_birds", "chill_entries", "fridge_readings", "packaging_weights", "slaughter_checks", "cone_fills", "slaughter_sources", "eviscerated_birds", "knife_changes", "racked_birds", "room_readings", "bird_probes"];
 export const CORRECTION_COLUMNS = ["is_current", "corrected_by", "corrected_at", "correction_reason"];
 
 const ident = (name: string) => {

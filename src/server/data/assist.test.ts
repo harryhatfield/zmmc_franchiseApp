@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/connect";
-import { coneFills, deviceCodes, farmDevices, farms, slaughterBirds, slaughterChecks, slaughterDays, slaughterSources, users } from "@/db/schema";
-import type { AssistEvent, BirdSource } from "@/lib/assist";
+import { chillEntries, coneFills, deviceCodes, evisceratedBirds, farmDevices, farms, slaughterBirds, slaughterChecks, slaughterDays, slaughterSources, users } from "@/db/schema";
+import { type AssistEvent, type BirdSource, currentRack, gutter, processed } from "@/lib/assist";
 import { todayInLondon } from "@/lib/dates";
 import { createTestDb } from "@/test/db";
 import type { Actor } from "../permissions";
@@ -12,6 +12,7 @@ import {
   addSlaughterPerson,
   checkIn,
   chooseBatch,
+  closeAssistDay,
   correctBird,
   createBrood,
   createDeviceCode,
@@ -31,6 +32,7 @@ import {
   revokeDevice,
   setFsaApproval,
   setPracticeDayAside,
+  slaughterDayFigures,
   splitBrood,
   startOtherSlaughter,
 } from ".";
@@ -245,6 +247,93 @@ describe("a slaughter day on the iPads", () => {
     expect((await send(dayId, [ev("fill", 1, { cone: 4 })])).problems[0].error).toMatch(/finished/);
     await setPracticeDayAside(db, ipad, dayId);
     expect((await getAssistState(db, ipad)).day).toBeNull();
+  });
+
+  describe("evisceration and the clean room", () => {
+    const bird = (seconds: number, reject: Extract<AssistEvent, { type: "done" }>["reject"] = null) => ev("done", seconds, { reject });
+    const passOne = async (cone: number) => {
+      const fill = ev("fill", 300, { cone });
+      expect((await send(dayId, [fill, ev("out", 200, { fillId: fill.id, reject: null })])).problems).toEqual([]);
+    };
+
+    it("wait for the FCI, and are for this farm's iPads only", async () => {
+      const early = await send(dayId, [bird(10), ev("racked", 9, { rack: 1 })]);
+      expect(early.problems).toHaveLength(2);
+      await expect(send(dayId, [bird(10)], other)).rejects.toThrow(/not found/);
+    });
+
+    it("counts birds and knife changes for each person across iPads, once each", async () => {
+      const ellie = (await addSlaughterPerson(db, owner, { name: `Ellie ${randomUUID().slice(0, 4)}` })).id;
+      const mine = [bird(100), bird(99, { parts: ["Leg", "Wing"], reason: "bruising", vet: false }), ev("knife", 98, { cause: "reject" }), bird(97)];
+      const hers = [bird(96), bird(95, { parts: null, reason: "abscess_infection", vet: false })].map((e) => ({ ...e, personId: ellie }));
+      await send(dayId, [...checks(), ...mine]);
+      await send(dayId, hers, ipad2);
+      expect((await send(dayId, mine)).problems).toEqual([]);
+      const day = await dayNow();
+      expect(gutter(day, tom)).toMatchObject({ done: 3, partials: 1, rejected: 0, since: 1, rejectsSince: 0 });
+      expect(gutter(day, ellie)).toMatchObject({ done: 1, rejected: 1, since: 2, rejectsSince: 1, changedAt: null });
+      const rows = await db.select().from(evisceratedBirds).where(eq(evisceratedBirds.slaughterDayId, dayId));
+      expect(rows.map((r) => r.wasteClass).filter(Boolean).sort()).toEqual([2, 3]);
+      await send(dayId, [ev("undo", 90, { target: "done", targetId: mine[3].id })]);
+      expect(gutter(await dayNow(), tom)).toMatchObject({ done: 2, since: 0 });
+    });
+
+    it("refuses a part reject with no part", async () => {
+      expect((await send(dayId, [...checks(), bird(10, { parts: [], reason: "bruising", vet: false })])).problems[0].error).toMatch(/which part/);
+    });
+
+    it("a rack goes into the chiller once, and birds tapped late on another iPad go on the next", async () => {
+      await send(dayId, [...checks(), ev("racked", 100, { rack: 1 }), ev("racked", 99, { rack: 1 })]);
+      const into = ev("rack_in", 90, { rack: 1, birds: 2 });
+      await send(dayId, [into]);
+      expect((await send(dayId, [ev("rack_in", 89, { rack: 1, birds: 2 })], ipad2)).problems[0].error).toMatch(/already in the chiller/);
+      // One tapped before the rack went in, one after: iPad 2 had not heard that it had gone.
+      const [before, after] = [ev("racked", 95, { rack: 1 }), ev("racked", 80, { rack: 1 })];
+      await send(dayId, [before, after], ipad2);
+      const day = await dayNow();
+      expect(day.racks).toMatchObject([{ rack: 1, birds: 3, chilled: { birds: 2 } }, { rack: 2, birds: 1, chilled: null }]);
+      expect(currentRack(day).rack).toBe(2);
+      expect((await send(dayId, [ev("undo", 70, { target: "racked", targetId: before.id })])).problems[0].error).toMatch(/count stands/);
+      // The farm's Slaughter page shows the same rack going into the fridge.
+      expect(await getSlaughterDay(db, owner, dayId)).toMatchObject({ chilled: 2, chills: [{ birds: 2, byName: "Tom" }] });
+      await send(dayId, [ev("undo", 60, { target: "rack_in", targetId: into.id })]);
+      expect(currentRack(await dayNow())).toMatchObject({ rack: 1, birds: 3 });
+      const [kept] = await db.select().from(chillEntries).where(eq(chillEntries.id, into.id));
+      expect(kept).toMatchObject({ isCurrent: false, correctionReason: "Undone by Tom" });
+    });
+
+    it("raises one alert when the chiller goes back above 4 °C", async () => {
+      await send(dayId, checks());
+      const temps = [6, 3.9, 4.2].map((temperatureC, i) => ev("chiller_temp", 100 - i, { temperatureC }));
+      expect((await send(dayId, temps)).alerts).toMatchObject([{ temperatureC: 4.2 }]);
+      expect((await send(dayId, temps)).alerts).toEqual([]);
+      expect((await send(dayId, [ev("room_temp", 5, { temperatureC: 99 })])).problems[0].error).toMatch(/temperature/);
+      await send(dayId, [ev("room_temp", 5, { temperatureC: 12.4 }), ev("probe", 4, { temperatureC: 3.6 })]);
+      expect(await dayNow()).toMatchObject({ room: { temperatureC: 12.4 }, probe: { temperatureC: 3.6 }, chiller: [{ temperatureC: 6 }, { temperatureC: 3.9 }, { temperatureC: 4.2 }] });
+    });
+
+    it("closes when every rack is in, and asks why if birds are missing", async () => {
+      const close = (note?: string) => closeAssistDay(db, ipad, { slaughterDayId: dayId, personId: tom, note });
+      await send(dayId, checks());
+      await passOne(1);
+      await passOne(2);
+      await expect(close()).rejects.toThrow(/has not finished/);
+      await finishAssistDay(db, ipad, { slaughterDayId: dayId, personId: tom });
+      await send(dayId, [bird(90), bird(89, { parts: null, reason: "bruising", vet: false }), ev("racked", 80, { rack: 1 })]);
+      await expect(close()).rejects.toThrow(/still a rack/);
+      await send(dayId, [ev("rack_in", 70, { rack: 1, birds: 2 })]);
+      await expect(close()).rejects.toThrow(/do not agree/);
+      await close("Miscounted");
+      const day = await dayNow();
+      expect(day.closedAt).not.toBeNull();
+      expect(processed(day)).toMatchObject({ done: 1, rejected: 1, chilled: 2, waitingToRack: -1 });
+      // Packing starts from the birds left after evisceration.
+      expect(await slaughterDayFigures(db, dayId)).toMatchObject({ total: 2, fit: 1, unfit: 1 });
+      const [row] = await db.select().from(slaughterDays).where(eq(slaughterDays.id, dayId));
+      expect(await getAssistRecords(db, owner, row)).toMatchObject({ closedBy: "Tom", racks: [{ rack: 1 }], work: [{ outcome: "complete" }, { outcome: "rejected", wasteClass: 3 }] });
+      // Practice only, so batch 1 is on pasture again for the other tests.
+      await setPracticeDayAside(db, ipad, dayId);
+    });
   });
 
   describe("birds that are not a batch", () => {

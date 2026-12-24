@@ -1,8 +1,8 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, date, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, date, index, integer, jsonb, numeric, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { users } from "./auth";
 import { correction, correctionComplete } from "./corrections";
-import { slaughterCheckEnum, stunnerUnitEnum } from "./enums";
+import { slaughterCheckEnum, stunnerUnitEnum, unfitReasonEnum } from "./enums";
 import { farms } from "./farms";
 import { slaughterDays } from "./slaughter";
 
@@ -176,5 +176,137 @@ export const slaughterSources = pgTable(
     check("slaughter_sources_medicines", sql`(${t.medicines} is null) = (${t.withdrawalEnded} is null)`),
     check("slaughter_sources_salmonella", sql`${t.salmonella} in ('negative', 'positive', 'not_tested') and (${t.salmonella} = 'not_tested') = (${t.salmonellaTestedOn} is null)`),
     correctionComplete("slaughter_sources_correction_complete", t),
+  ],
+);
+
+/** Food safety record: one bird through evisceration, whole, part rejected or rejected. */
+export const evisceratedBirds = pgTable(
+  "eviscerated_birds",
+  {
+    id: uuid("id").primaryKey(),
+    farmId: farmId(),
+    slaughterDayId: uuid("slaughter_day_id")
+      .notNull()
+      .references(() => slaughterDays.id),
+    doneAt: timestamp("done_at", { withTimezone: true }).notNull(),
+    // What was rejected, if anything. A bird with only parts rejected carries on to the clean room.
+    outcome: text("outcome").$type<"complete" | "partial" | "rejected">().notNull(),
+    parts: jsonb("parts").$type<string[]>(),
+    unfitReason: unfitReasonEnum("unfit_reason"),
+    wasteClass: integer("waste_class"),
+    vetInstructed: boolean("vet_instructed"),
+    personId: uuid("person_id")
+      .notNull()
+      .references(() => slaughterPeople.id),
+    deviceId: uuid("device_id").references(() => farmDevices.id),
+    ...correction(),
+    createdAt: createdAt(),
+    createdBy: createdBy(),
+  },
+  (t) => [
+    index("eviscerated_birds_day_idx").on(t.slaughterDayId, t.doneAt),
+    check("eviscerated_birds_outcome", sql`${t.outcome} in ('complete', 'partial', 'rejected') and (${t.outcome} = 'partial') = (${t.parts} is not null)`),
+    check("eviscerated_birds_reject", sql`(${t.outcome} = 'complete') = (${t.unfitReason} is null) and (${t.unfitReason} is null) = (${t.wasteClass} is null) and (${t.wasteClass} is null or ${t.wasteClass} in (2, 3))`),
+    correctionComplete("eviscerated_birds_correction_complete", t),
+  ],
+);
+
+/** Food safety record: someone at evisceration changed their knife, and why. */
+export const knifeChanges = pgTable(
+  "knife_changes",
+  {
+    id: uuid("id").primaryKey(),
+    farmId: farmId(),
+    slaughterDayId: uuid("slaughter_day_id")
+      .notNull()
+      .references(() => slaughterDays.id),
+    changedAt: timestamp("changed_at", { withTimezone: true }).notNull(),
+    cause: text("cause").$type<"five_birds" | "reject" | "early">().notNull(),
+    personId: uuid("person_id")
+      .notNull()
+      .references(() => slaughterPeople.id),
+    deviceId: uuid("device_id").references(() => farmDevices.id),
+    ...correction(),
+    createdAt: createdAt(),
+    createdBy: createdBy(),
+  },
+  (t) => [
+    index("knife_changes_day_idx").on(t.slaughterDayId, t.changedAt),
+    check("knife_changes_cause", sql`${t.cause} in ('five_birds', 'reject', 'early')`),
+    correctionComplete("knife_changes_correction_complete", t),
+  ],
+);
+
+/** Food safety record: one bird put on a cooling rack in the pre-chill room. The rack going into the chiller is a chill_entries row with the same rack number. */
+export const rackedBirds = pgTable(
+  "racked_birds",
+  {
+    id: uuid("id").primaryKey(),
+    farmId: farmId(),
+    slaughterDayId: uuid("slaughter_day_id")
+      .notNull()
+      .references(() => slaughterDays.id),
+    rack: integer("rack").notNull(),
+    rackedAt: timestamp("racked_at", { withTimezone: true }).notNull(),
+    personId: uuid("person_id").references(() => slaughterPeople.id),
+    deviceId: uuid("device_id").references(() => farmDevices.id),
+    ...correction(),
+    createdAt: createdAt(),
+    createdBy: createdBy(),
+  },
+  (t) => [
+    index("racked_birds_day_idx").on(t.slaughterDayId, t.rack),
+    check("racked_birds_rack_range", sql`${t.rack} between 1 and 200`),
+    correctionComplete("racked_birds_correction_complete", t),
+  ],
+);
+
+/** Food safety record: the pre-chill room's temperature. Monitored only, so there is no limit. */
+export const roomReadings = pgTable(
+  "room_readings",
+  {
+    id: uuid("id").primaryKey(),
+    farmId: farmId(),
+    slaughterDayId: uuid("slaughter_day_id")
+      .notNull()
+      .references(() => slaughterDays.id),
+    readAt: timestamp("read_at", { withTimezone: true }).notNull(),
+    temperatureC: numeric("temperature_c", { precision: 4, scale: 1, mode: "number" }).notNull(),
+    personId: uuid("person_id").references(() => slaughterPeople.id),
+    deviceId: uuid("device_id").references(() => farmDevices.id),
+    ...correction(),
+    createdAt: createdAt(),
+    createdBy: createdBy(),
+  },
+  (t) => [
+    index("room_readings_day_idx").on(t.slaughterDayId, t.readAt),
+    check("room_readings_range", sql`${t.temperatureC} between -30 and 60`),
+    correctionComplete("room_readings_correction_complete", t),
+  ],
+);
+
+/** Food safety record: a bird's own temperature, taken with a probe. */
+export const birdProbes = pgTable(
+  "bird_probes",
+  {
+    id: uuid("id").primaryKey(),
+    farmId: farmId(),
+    slaughterDayId: uuid("slaughter_day_id")
+      .notNull()
+      .references(() => slaughterDays.id),
+    // Why it was taken. "chiller": the chiller read above 4 °C after it had cooled.
+    stage: text("stage").notNull(),
+    probedAt: timestamp("probed_at", { withTimezone: true }).notNull(),
+    temperatureC: numeric("temperature_c", { precision: 4, scale: 1, mode: "number" }).notNull(),
+    personId: uuid("person_id").references(() => slaughterPeople.id),
+    deviceId: uuid("device_id").references(() => farmDevices.id),
+    ...correction(),
+    createdAt: createdAt(),
+    createdBy: createdBy(),
+  },
+  (t) => [
+    index("bird_probes_day_idx").on(t.slaughterDayId, t.probedAt),
+    check("bird_probes_range", sql`${t.temperatureC} between -30 and 60`),
+    correctionComplete("bird_probes_correction_complete", t),
   ],
 );

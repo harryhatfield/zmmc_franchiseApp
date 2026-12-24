@@ -1,6 +1,7 @@
 import { cardClass } from "@/components/ui";
 import { SALMONELLA } from "@/lib/assist";
 import { formatDate, formatTime } from "@/lib/format";
+import { UNFIT_REASON_LABELS, formatCelsius } from "@/lib/slaughter";
 import type { getAssistRecords } from "@/server/data";
 
 type Records = Awaited<ReturnType<typeof getAssistRecords>>;
@@ -36,7 +37,7 @@ function sourceRows(s: Source): [string, string][] {
 }
 
 /** What the slaughter-man recorded on the iPad: checks, shortest bleed, and where rejects went. */
-export function AssistRecords({ records, finishNote }: { records: Records; finishNote: string | null }) {
+export function AssistRecords({ records, finishNote, closed }: { records: Records; finishNote: string | null; closed: { at: Date; note: string | null } | null }) {
   if (!records.checks.length && !records.sources.length) return null;
   return (
     <section aria-labelledby="assist-records" className={cardClass}>
@@ -78,6 +79,91 @@ export function AssistRecords({ records, finishNote }: { records: Records; finis
           </li>
         ) : null}
       </ul>
+      <AfterTheCones records={records} />
+      {closed ? (
+        <p className="mt-4">
+          Day closed at {formatTime(closed.at)}
+          {records.closedBy ? ` by ${records.closedBy}` : ""}.{closed.note ? ` Counts did not agree: ${closed.note}.` : ""}
+        </p>
+      ) : null}
     </section>
+  );
+}
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const CAUSES = { five_birds: "after 5 birds", reject: "after a reject", early: "early" } as const;
+
+/** Evisceration and the clean room: birds and knife changes for each person, rejects, racks and temperatures. */
+function AfterTheCones({ records }: { records: Records }) {
+  const { work, knives, racks, room, probes } = records;
+  if (!work.length && !racks.length && !room.length) return null;
+  const people = [...new Set([...work.map((w) => w.person), ...knives.map((k) => k.person)])];
+  const rejects = work.filter((w) => w.outcome !== "complete");
+  const heading = "mt-5 mb-1 text-lg font-semibold text-teal";
+  return (
+    <>
+      {people.length ? (
+        <>
+          <h3 className={heading}>Evisceration</h3>
+          <ul className="space-y-1">
+            {people.map((person) => {
+              const mine = work.filter((w) => w.person === person);
+              const changes = knives.filter((k) => k.person === person);
+              return (
+                <li key={person}>
+                  {person}: {plural(mine.filter((w) => w.outcome !== "rejected").length, "bird")} done. Knife changes:{" "}
+                  {changes.length ? changes.map((k) => `${k.times} ${CAUSES[k.cause]}`).join(", ") : "none"}.
+                </li>
+              );
+            })}
+          </ul>
+          {rejects.length ? (
+            <details className="mt-2">
+              <summary className="min-h-11 cursor-pointer py-2 font-semibold text-teal">
+                {plural(rejects.filter((r) => r.outcome === "rejected").length, "whole reject")}, {plural(rejects.filter((r) => r.outcome === "partial").length, "partial reject")}
+              </summary>
+              <ul className="space-y-1">
+                {rejects.map((r) => (
+                  <li key={r.id}>
+                    {formatTime(r.at)}: {r.parts ? r.parts.join(", ") : "Whole bird"}, {UNFIT_REASON_LABELS[r.reason!].toLowerCase()}, class {r.wasteClass}
+                    {r.vet ? " on the vet's instruction" : ""}. <span className="text-muted">{r.person}</span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
+        </>
+      ) : null}
+      {racks.length ? (
+        <>
+          <h3 className={heading}>Racks</h3>
+          <ul className="space-y-1">
+            {racks.map((r) => (
+              <li key={r.rack}>
+                Rack {r.rack}: {plural(r.chilled?.birds ?? r.birds, "bird")}{r.firstAt ? `, into pre-chill ${formatTime(r.firstAt)}` : ""}
+                {r.chilled ? `, into the chiller ${formatTime(r.chilled.at)}` : ", still in pre-chill"}.{r.chilled && r.chilled.birds !== r.birds ? ` ${r.birds} were tapped on.` : ""}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      {room.length ? (
+        <details className="mt-2">
+          <summary className="min-h-11 cursor-pointer py-2 font-semibold text-teal">Pre-chill room: {plural(room.length, "reading")}</summary>
+          <ul className="space-y-1">
+            {room.map((r) => (
+              <li key={r.id}>
+                {formatTime(r.at)}: {formatCelsius(r.temperatureC)} <span className="text-muted">{r.person}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+      {probes.map((p) => (
+        <p key={p.id} className="mt-1">
+          {formatTime(p.at)}: bird probed at {formatCelsius(p.temperatureC)} because the chiller was warm. <span className="text-muted">{p.person}</span>
+        </p>
+      ))}
+    </>
   );
 }

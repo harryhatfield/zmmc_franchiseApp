@@ -105,6 +105,12 @@ resend changes nothing. `src/server/data/assist.ts` holds the rules: no bird bef
 FCI, 90 seconds of bleeding, one bird per cone, one exit per bird. `public/assist-sw.js` keeps the page on the
 iPad so it opens without a signal.
 
+Three stations share the day: slaughter, evisceration (birds and knife changes counted per person) and the clean
+room (racks, pre-chill and chiller readings, closing the day). A rack going into the chiller is an ordinary
+`chill_entries` row with a rack number, and a chiller reading an ordinary `fridge_readings` row, so the Slaughter
+page and fridge alert emails work the same from either place. A step never waits for the one before it to sync:
+counts that do not agree are shown, and explained when the day is closed.
+
 ## Deploying
 
 See [`docs/deploy.md`](docs/deploy.md) (Hostinger, Neon, Resend, Cloudflare, migrations)

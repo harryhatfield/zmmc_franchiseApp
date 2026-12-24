@@ -75,9 +75,9 @@ export default async function SlaughterDayPage({
         </p>
       ) : null}
 
-      <AssistRecords records={assist} finishNote={day.finishNote} />
+      <AssistRecords records={assist} finishNote={day.finishNote} closed={day.closedAt ? { at: day.closedAt, note: day.closeNote } : null} />
 
-      <SlaughterPanel dayId={day.id} saved={saved} finished={Boolean(day.finishedAt)} editable={editable} />
+      <SlaughterPanel dayId={day.id} saved={saved} rejectedLater={data.rejectedLater} finished={Boolean(day.finishedAt)} editable={editable} />
 
       {editable ? (
         <section aria-labelledby="finish" className={cardClass}>

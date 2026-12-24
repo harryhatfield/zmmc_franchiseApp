@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Db } from "@/db/connect";
-import { batches, chillEntries, coneFills, farms, fridgeReadings, seasons, slaughterBirds, slaughterDays, slaughterPeople, slaughterSources, users } from "@/db/schema";
+import { batches, chillEntries, coneFills, evisceratedBirds, farms, fridgeReadings, seasons, slaughterBirds, slaughterDays, slaughterPeople, slaughterSources, users } from "@/db/schema";
 import { isIsoDate } from "@/lib/dates";
 import { REJECT_REASONS, type RejectReason, wasteClass } from "@/lib/assist";
 import { UNFIT_REASONS, type UnfitReason, fridgeStatus, isAlertReading, slaughterSummary } from "@/lib/slaughter";
@@ -24,7 +24,7 @@ export async function listSlaughterDays(db: Db, actor: Actor, farmId?: string) {
       batchCode: sql<string | null>`coalesce(${batches.code}, ${slaughterSources.batchRef})`,
       otherFarm: sql<string | null>`case when not ${slaughterSources.ownBirds} then ${slaughterSources.farmName} end`,
       birds: sql<number>`(select count(*) from ${slaughterBirds} b where b.slaughter_day_id = ${slaughterDays.id} and b.is_current)::int`,
-      unfit: sql<number>`(select count(*) from ${slaughterBirds} b where b.slaughter_day_id = ${slaughterDays.id} and b.is_current and not b.fit)::int`,
+      unfit: sql<number>`(select count(*) from ${slaughterBirds} b where b.slaughter_day_id = ${slaughterDays.id} and b.is_current and not b.fit)::int + (select count(*) from ${evisceratedBirds} e where e.slaughter_day_id = ${slaughterDays.id} and e.is_current and e.outcome = 'rejected')::int`,
     })
     .from(slaughterDays)
     .innerJoin(seasons, eq(seasons.id, slaughterDays.seasonId))
@@ -82,20 +82,27 @@ async function editDay(db: Db, actor: Actor, dayId: string) {
   return row;
 }
 
+/** Whole birds rejected at evisceration in Slaughter Assist, after they had passed the cones. */
+export async function rejectedAtEvisceration(db: Db, dayId: string): Promise<number> {
+  return db.$count(evisceratedBirds, and(eq(evisceratedBirds.slaughterDayId, dayId), eq(evisceratedBirds.isCurrent, true), eq(evisceratedBirds.outcome, "rejected")));
+}
+
 /** Bird counts for a slaughter day: used here and on the packaging day. */
 export async function slaughterDayFigures(db: Db, dayId: string) {
   const birds = await db
     .select({ slaughteredAt: slaughterBirds.slaughteredAt, fit: slaughterBirds.fit, unfitReason: slaughterBirds.unfitReason })
     .from(slaughterBirds)
     .where(and(eq(slaughterBirds.slaughterDayId, dayId), eq(slaughterBirds.isCurrent, true)));
-  return slaughterSummary(birds);
+  const summary = slaughterSummary(birds);
+  const later = await rejectedAtEvisceration(db, dayId);
+  return { ...summary, fit: summary.fit - later, unfit: summary.unfit + later };
 }
 
 /** A slaughter day with every bird, fridge entry and reading (removed ones too, for the record). */
 export async function getSlaughterDay(db: Db, actor: Actor, dayId: string, farmId?: string) {
   const { day, season } = await viewDay(db, actor, dayId, farmId);
   const [batch] = day.batchId ? await db.select().from(batches).where(eq(batches.id, day.batchId)) : [null];
-  const by = sql<string>`coalesce(${users.name}, ${users.email})`;
+  const by = sql<string>`coalesce(${slaughterPeople.name}, ${users.name}, ${users.email})`;
   const birds = await db
     .select({
       id: slaughterBirds.id,
@@ -105,7 +112,7 @@ export async function getSlaughterDay(db: Db, actor: Actor, dayId: string, farmI
       unfitNote: slaughterBirds.unfitNote,
       isCurrent: slaughterBirds.isCurrent,
       correctionReason: slaughterBirds.correctionReason,
-      byName: sql<string>`coalesce(${slaughterPeople.name}, ${users.name}, ${users.email})`,
+      byName: by,
     })
     .from(slaughterBirds)
     .innerJoin(users, eq(users.id, slaughterBirds.createdBy))
@@ -116,6 +123,7 @@ export async function getSlaughterDay(db: Db, actor: Actor, dayId: string, farmI
     .select({ id: chillEntries.id, birds: chillEntries.birds, chilledAt: chillEntries.chilledAt, isCurrent: chillEntries.isCurrent, correctionReason: chillEntries.correctionReason, byName: by })
     .from(chillEntries)
     .innerJoin(users, eq(users.id, chillEntries.createdBy))
+    .leftJoin(slaughterPeople, eq(slaughterPeople.id, chillEntries.personId))
     .where(eq(chillEntries.slaughterDayId, day.id))
     .orderBy(asc(chillEntries.chilledAt));
   const readings = await db
@@ -131,6 +139,7 @@ export async function getSlaughterDay(db: Db, actor: Actor, dayId: string, farmI
     })
     .from(fridgeReadings)
     .innerJoin(users, eq(users.id, fridgeReadings.createdBy))
+    .leftJoin(slaughterPeople, eq(slaughterPeople.id, fridgeReadings.personId))
     .where(eq(fridgeReadings.slaughterDayId, day.id))
     .orderBy(asc(fridgeReadings.readAt));
   const currentBirds = birds.filter((b) => b.isCurrent);
@@ -144,6 +153,7 @@ export async function getSlaughterDay(db: Db, actor: Actor, dayId: string, farmI
     chills,
     readings,
     summary: slaughterSummary(currentBirds),
+    rejectedLater: await rejectedAtEvisceration(db, day.id),
     chilled: currentChills.reduce((sum, c) => sum + c.birds, 0),
     fridge: fridgeStatus(currentReadings),
   };
@@ -161,6 +171,33 @@ function when(value: string, label: string): Date {
   // Phones keep time well, but refuse anything more than a day off.
   if (Math.abs(d.getTime() - Date.now()) > 36 * 3600_000) throw new ValidationError(`The ${label} time is more than a day out. Check the phone's clock.`);
   return d;
+}
+
+export type FridgeAlertReading = { id: string; temperatureC: number; readAt: Date };
+
+/** Saves new fridge readings, marking and returning those that are alerts. One already saved is left as it is. */
+export async function saveFridgeReadings(db: Db, dayId: string, readings: (typeof fridgeReadings.$inferInsert)[]): Promise<FridgeAlertReading[]> {
+  const existing = await db
+    .select({ id: fridgeReadings.id, readAt: fridgeReadings.readAt, temperatureC: fridgeReadings.temperatureC, isCurrent: fridgeReadings.isCurrent })
+    .from(fridgeReadings)
+    .where(eq(fridgeReadings.slaughterDayId, dayId));
+  // A resend (even of a reading since removed) is not a new reading.
+  const known = new Set(existing.map((e) => e.id));
+  const values = readings.filter((r) => !known.has(r.id));
+  const alerts: FridgeAlertReading[] = [];
+  let sofar = existing.filter((e) => e.isCurrent).map((e) => ({ id: e.id, readAt: e.readAt, temperatureC: Number(e.temperatureC) }));
+  for (const v of [...values].sort((a, b) => a.readAt.getTime() - b.readAt.getTime())) {
+    if (isAlertReading(sofar, v)) alerts.push({ id: v.id, temperatureC: v.temperatureC, readAt: v.readAt });
+    sofar = [...sofar, v];
+  }
+  if (values.length) {
+    const alertIds = new Set(alerts.map((a) => a.id));
+    await db
+      .insert(fridgeReadings)
+      .values(values.map((v) => ({ ...v, alertSentAt: alertIds.has(v.id) ? new Date() : null })))
+      .onConflictDoNothing({ target: fridgeReadings.id });
+  }
+  return alerts;
 }
 
 /**
@@ -195,28 +232,7 @@ export async function recordSlaughterRecords(db: Db, actor: Actor, input: { slau
 
   if (birdValues.length) await db.insert(slaughterBirds).values(birdValues).onConflictDoNothing({ target: slaughterBirds.id });
   if (chillValues.length) await db.insert(chillEntries).values(chillValues).onConflictDoNothing({ target: chillEntries.id });
-  const alerts: { id: string; temperatureC: number; readAt: Date }[] = [];
-  if (readingValues.length) {
-    const existing = await db
-      .select({ id: fridgeReadings.id, readAt: fridgeReadings.readAt, temperatureC: fridgeReadings.temperatureC, isCurrent: fridgeReadings.isCurrent })
-      .from(fridgeReadings)
-      .where(eq(fridgeReadings.slaughterDayId, day.id));
-    // A resend (even of a reading since removed) is not a new reading.
-    const known = new Set(existing.map((e) => e.id));
-    const values = readingValues.filter((r) => !known.has(r.id));
-    let sofar = existing.filter((e) => e.isCurrent).map((e) => ({ id: e.id, readAt: e.readAt, temperatureC: Number(e.temperatureC) }));
-    for (const v of [...values].sort((a, b) => a.readAt.getTime() - b.readAt.getTime())) {
-      if (isAlertReading(sofar, v)) alerts.push({ id: v.id, temperatureC: v.temperatureC, readAt: v.readAt });
-      sofar = [...sofar, v];
-    }
-    if (values.length) {
-      const alertIds = new Set(alerts.map((a) => a.id));
-      await db
-        .insert(fridgeReadings)
-        .values(values.map((v) => ({ ...v, alertSentAt: alertIds.has(v.id) ? new Date() : null })))
-        .onConflictDoNothing({ target: fridgeReadings.id });
-    }
-  }
+  const alerts = readingValues.length ? await saveFridgeReadings(db, day.id, readingValues) : [];
 
   const ids = (rows: { id: string }[]) => rows.map((r) => r.id);
   const stored = [

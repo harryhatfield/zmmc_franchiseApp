@@ -1,7 +1,26 @@
 import { createHash, randomBytes, randomInt } from "node:crypto";
-import { and, asc, desc, eq, gt, gte, inArray, isNull, lte, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, max, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db/connect";
-import { batches, coneFills, deviceCodes, farmDevices, farms, seasons, slaughterBirds, slaughterChecks, slaughterDays, slaughterPeople, slaughterSources } from "@/db/schema";
+import {
+  batches,
+  birdProbes,
+  chillEntries,
+  coneFills,
+  deviceCodes,
+  evisceratedBirds,
+  farmDevices,
+  farms,
+  fridgeReadings,
+  knifeChanges,
+  rackedBirds,
+  roomReadings,
+  seasons,
+  slaughterBirds,
+  slaughterChecks,
+  slaughterDays,
+  slaughterPeople,
+  slaughterSources,
+} from "@/db/schema";
 import {
   type AssistEvent,
   type AssistState,
@@ -9,12 +28,17 @@ import {
   type BirdSource,
   CONES,
   type DayState,
+  type Gutter,
   NOT_APPROVED,
+  PARTS,
   REJECT_REASONS,
   type Station,
   STATIONS,
   checkSource,
+  currentRack,
   fciChecks,
+  outcomeOf,
+  processed,
   stunnerChecks,
   wasteClass,
 } from "@/lib/assist";
@@ -22,11 +46,14 @@ import { addDays, todayInLondon } from "@/lib/dates";
 import { type Actor, canManageFarmSettings } from "../permissions";
 import { ForbiddenError, NotFoundError, ValidationError, isUniqueViolation } from "./errors";
 import { resolveFarmScope } from "./scope";
+import { type FridgeAlertReading, saveFridgeReadings } from "./slaughter";
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 const CODE_MINUTES = 10;
 /** An iPad counts as being on its station while it has checked in this recently. */
 const PRESENT_SECONDS = 60;
+/** One left on a station that has gone quiet is mentioned for this long: it may hold taps not yet sent. */
+const SILENT_HOURS = 14;
 
 export type Device = typeof farmDevices.$inferSelect;
 
@@ -158,7 +185,95 @@ async function dayBirds(db: Db, day: DayRow): Promise<DayState["batch"]> {
   return { id: s.id, code: batchRef, breed, arrivalDate: null, birdsSet, source };
 }
 
+/** Racks with birds on, and those already in the chiller. */
+async function dayRacks(db: Db, dayId: string): Promise<DayState["racks"]> {
+  const [filled, chilled] = await Promise.all([
+    db
+      .select({ rack: rackedBirds.rack, birds: sql<number>`count(*)::int`, firstAt: sql<string>`min(${rackedBirds.rackedAt})` })
+      .from(rackedBirds)
+      .where(and(eq(rackedBirds.slaughterDayId, dayId), eq(rackedBirds.isCurrent, true)))
+      .groupBy(rackedBirds.rack),
+    db
+      .select({ rack: chillEntries.rack, id: chillEntries.id, at: chillEntries.chilledAt, birds: chillEntries.birds })
+      .from(chillEntries)
+      .where(and(eq(chillEntries.slaughterDayId, dayId), eq(chillEntries.isCurrent, true), isNotNull(chillEntries.rack))),
+  ]);
+  return [...new Set([...filled, ...chilled].map((r) => r.rack!))]
+    .sort((a, b) => a - b)
+    .map((rack) => {
+      const on = filled.find((r) => r.rack === rack);
+      const inside = chilled.find((r) => r.rack === rack);
+      return { rack, birds: on?.birds ?? 0, firstAt: on ? iso(new Date(on.firstAt)) : null, chilled: inside ? { id: inside.id, at: iso(inside.at), birds: inside.birds } : null };
+    });
+}
+
+/** What evisceration and the clean room have done. */
+async function afterTheCones(db: Db, dayId: string): Promise<Pick<DayState, "evisceration" | "recentDone" | "racks" | "recentRacked" | "room" | "chiller" | "probe">> {
+  const [done, knives, racks, recentRacked, [room], chiller, [probe]] = await Promise.all([
+    db
+      .select({ id: evisceratedBirds.id, personId: evisceratedBirds.personId, at: evisceratedBirds.doneAt, outcome: evisceratedBirds.outcome })
+      .from(evisceratedBirds)
+      .where(and(eq(evisceratedBirds.slaughterDayId, dayId), eq(evisceratedBirds.isCurrent, true)))
+      .orderBy(desc(evisceratedBirds.doneAt)),
+    db
+      .select({ personId: knifeChanges.personId, at: max(knifeChanges.changedAt) })
+      .from(knifeChanges)
+      .where(and(eq(knifeChanges.slaughterDayId, dayId), eq(knifeChanges.isCurrent, true)))
+      .groupBy(knifeChanges.personId),
+    dayRacks(db, dayId),
+    db
+      .select({ id: rackedBirds.id, rack: rackedBirds.rack })
+      .from(rackedBirds)
+      .where(and(eq(rackedBirds.slaughterDayId, dayId), eq(rackedBirds.isCurrent, true)))
+      .orderBy(desc(rackedBirds.rackedAt))
+      .limit(20),
+    db
+      .select({ temperatureC: roomReadings.temperatureC, at: roomReadings.readAt })
+      .from(roomReadings)
+      .where(and(eq(roomReadings.slaughterDayId, dayId), eq(roomReadings.isCurrent, true)))
+      .orderBy(desc(roomReadings.readAt))
+      .limit(1),
+    db
+      .select({ id: fridgeReadings.id, readAt: fridgeReadings.readAt, temperatureC: fridgeReadings.temperatureC })
+      .from(fridgeReadings)
+      .where(and(eq(fridgeReadings.slaughterDayId, dayId), eq(fridgeReadings.isCurrent, true)))
+      .orderBy(asc(fridgeReadings.readAt)),
+    db
+      .select({ temperatureC: birdProbes.temperatureC, at: birdProbes.probedAt })
+      .from(birdProbes)
+      .where(and(eq(birdProbes.slaughterDayId, dayId), eq(birdProbes.isCurrent, true), eq(birdProbes.stage, "chiller")))
+      .orderBy(desc(birdProbes.probedAt))
+      .limit(1),
+  ]);
+  const changed = new Map(knives.map((k) => [k.personId, k.at!]));
+  const people = [...new Set([...done.map((b) => b.personId), ...changed.keys()])];
+  const evisceration = people.map((personId): Gutter => {
+    const mine = done.filter((b) => b.personId === personId);
+    const at = changed.get(personId);
+    const since = at ? mine.filter((b) => b.at > at) : mine;
+    return {
+      personId,
+      done: mine.filter((b) => b.outcome !== "rejected").length,
+      partials: mine.filter((b) => b.outcome === "partial").length,
+      rejected: mine.filter((b) => b.outcome === "rejected").length,
+      since: since.length,
+      rejectsSince: since.filter((b) => b.outcome !== "complete").length,
+      changedAt: at ? iso(at) : null,
+    };
+  });
+  return {
+    evisceration,
+    recentDone: done.slice(0, 40).map((b) => ({ ...b, at: iso(b.at) })),
+    racks,
+    recentRacked,
+    room: room ? { ...room, at: iso(room.at) } : null,
+    chiller: chiller.map((c) => ({ ...c, readAt: iso(c.readAt) })),
+    probe: probe ? { ...probe, at: iso(probe.at) } : null,
+  };
+}
+
 async function dayState(db: Db, day: DayRow): Promise<DayState> {
+  const after = await afterTheCones(db, day.id);
   const batch = await dayBirds(db, day);
   const checks = await db
     .select()
@@ -197,6 +312,8 @@ async function dayState(db: Db, day: DayRow): Promise<DayState> {
         const fill = fillById.get(b.coneFillId!)!;
         return { id: b.id, fillId: fill.id, cone: fill.cone, startedAt: iso(fill.startedAt), fit: b.fit };
       }),
+    ...after,
+    closedAt: day.closedAt ? iso(day.closedAt) : null,
   };
 }
 
@@ -210,10 +327,12 @@ export async function getAssistState(db: Db, device: Device, opts: { practice?: 
     .from(slaughterPeople)
     .where(and(eq(slaughterPeople.farmId, farmId), isNull(slaughterPeople.archivedAt)))
     .orderBy(asc(slaughterPeople.name));
-  const present = await db
-    .select({ id: farmDevices.id, station: farmDevices.station, personId: farmDevices.personId })
+  const placed = await db
+    .select({ id: farmDevices.id, name: farmDevices.name, station: farmDevices.station, personId: farmDevices.personId, lastSeenAt: farmDevices.lastSeenAt })
     .from(farmDevices)
-    .where(and(eq(farmDevices.farmId, farmId), isNull(farmDevices.revokedAt), gt(farmDevices.lastSeenAt, new Date(Date.now() - PRESENT_SECONDS * 1000))));
+    .where(and(eq(farmDevices.farmId, farmId), isNull(farmDevices.revokedAt), isNotNull(farmDevices.station), gt(farmDevices.lastSeenAt, new Date(Date.now() - SILENT_HOURS * 3600_000))));
+  const recent = Date.now() - PRESENT_SECONDS * 1000;
+  const present = placed.filter((p) => p.lastSeenAt!.getTime() > recent);
   const row = await currentDay(db, farmId, today);
   const day = row ? await dayState(db, row) : null;
   const choosing = !day || (!day.startedAt && !day.finishedAt);
@@ -231,7 +350,7 @@ export async function getAssistState(db: Db, device: Device, opts: { practice?: 
     device: { id: device.id, name: device.name },
     farm,
     people,
-    presence: present.filter((p) => p.station && p.personId).map((p) => ({ station: p.station as Station, personId: p.personId!, thisDevice: p.id === device.id })),
+    presence: present.filter((p) => p.personId).map((p) => ({ station: p.station as Station, personId: p.personId!, thisDevice: p.id === device.id })),
     batches: choices.map(({ batch: b }) => ({
       id: b.id,
       code: b.code,
@@ -241,6 +360,7 @@ export async function getAssistState(db: Db, device: Device, opts: { practice?: 
       dueThisWeek: Boolean(b.targetSlaughterWeek && b.targetSlaughterWeek <= today && addDays(b.targetSlaughterWeek, 6) >= today),
     })),
     day,
+    silent: placed.filter((p) => p.lastSeenAt!.getTime() <= recent && p.id !== device.id).map((p) => ({ name: p.name, lastSeenAt: iso(p.lastSeenAt!) })),
   };
 }
 
@@ -358,10 +478,11 @@ export type EventProblem = { id: string; error: string };
  * Saves an iPad's taps, in order. An event already saved counts as saved, so a resend is safe.
  * One that breaks a rule is reported and the rest carry on, so it cannot block the iPad.
  */
-export async function recordAssistEvents(db: Db, device: Device, input: { slaughterDayId: string; events: AssistEvent[] }): Promise<{ stored: string[]; problems: EventProblem[] }> {
+export async function recordAssistEvents(db: Db, device: Device, input: { slaughterDayId: string; events: AssistEvent[] }): Promise<{ stored: string[]; problems: EventProblem[]; day: DayRow; alerts: FridgeAlertReading[] }> {
   const day = await deviceDay(db, device, input.slaughterDayId);
   const stored: string[] = [];
   const problems: EventProblem[] = [];
+  const alerts: FridgeAlertReading[] = [];
   const people = new Set(
     input.events.length
       ? (await db.select({ id: slaughterPeople.id }).from(slaughterPeople).where(and(eq(slaughterPeople.farmId, device.farmId), inArray(slaughterPeople.id, input.events.map((e) => e.personId))))).map((p) => p.id)
@@ -370,14 +491,14 @@ export async function recordAssistEvents(db: Db, device: Device, input: { slaugh
   for (const event of input.events) {
     try {
       if (!people.has(event.personId)) throw new ValidationError("That name is not on this farm's list.");
-      await saveEvent(db, device, day, event);
+      alerts.push(...(await saveEvent(db, device, day, event)));
       stored.push(event.id);
     } catch (error) {
       if (!(error instanceof ValidationError)) throw error;
       problems.push({ id: event.id, error: error.message });
     }
   }
-  return { stored, problems };
+  return { stored, problems, day, alerts };
 }
 
 function eventTime(at: string): Date {
@@ -387,12 +508,34 @@ function eventTime(at: string): Date {
   return d;
 }
 
-async function saveEvent(db: Db, device: Device, day: DayRow, e: AssistEvent): Promise<void> {
+function temperature(value: number): number {
+  if (!Number.isFinite(value) || value < -30 || value > 60) throw new ValidationError("Check the temperature.");
+  return Math.round(value * 10) / 10;
+}
+
+/** Saves one tap. Returns any chiller alert it raised. */
+async function saveEvent(db: Db, device: Device, day: DayRow, e: AssistEvent): Promise<FridgeAlertReading[]> {
+  if (e.type === "chiller_temp") {
+    return saveFridgeReadings(db, day.id, [
+      { id: e.id, farmId: device.farmId, slaughterDayId: day.id, personId: e.personId, deviceId: device.id, createdBy: device.createdBy, readAt: eventTime(e.at), temperatureC: temperature(e.temperatureC) },
+    ]);
+  }
+  await saveTap(db, device, day, e);
+  return [];
+}
+
+async function saveTap(db: Db, device: Device, day: DayRow, e: Exclude<AssistEvent, { type: "chiller_temp" }>): Promise<void> {
   const base = { id: e.id, farmId: device.farmId, slaughterDayId: day.id, personId: e.personId, deviceId: device.id, createdBy: device.createdBy };
   const at = eventTime(e.at);
   const mayAddBirds = () => {
     // Taps made before the finish, on an iPad that had no signal, still count.
     if (day.finishedAt && at > day.finishedAt) throw new ValidationError("Slaughter has finished for this day.");
+  };
+
+  // The other stations join once the slaughter-man has started the day.
+  const started = async () => {
+    const [fci] = await db.select({ id: slaughterChecks.id }).from(slaughterChecks).where(and(eq(slaughterChecks.slaughterDayId, day.id), eq(slaughterChecks.kind, "fci"), eq(slaughterChecks.isCurrent, true)));
+    if (!fci) throw new ValidationError("The FCI has not been confirmed.");
   };
 
   switch (e.type) {
@@ -457,9 +600,75 @@ async function saveEvent(db: Db, device: Device, day: DayRow, e: AssistEvent): P
       return;
     }
 
+    case "done": {
+      await started();
+      const { reject } = e;
+      if (reject && !REJECT_REASONS.some((x) => x.value === reject.reason)) throw new ValidationError("Choose why the bird is rejected.");
+      if (reject?.parts && (!reject.parts.length || reject.parts.some((p) => !PARTS.includes(p)))) throw new ValidationError("Choose which part is rejected.");
+      await db
+        .insert(evisceratedBirds)
+        .values({
+          ...base,
+          doneAt: at,
+          outcome: outcomeOf(reject),
+          parts: reject?.parts ?? null,
+          unfitReason: reject?.reason ?? null,
+          wasteClass: reject ? wasteClass(reject.reason, reject.vet) : null,
+          vetInstructed: reject ? reject.vet : null,
+        })
+        .onConflictDoNothing({ target: evisceratedBirds.id });
+      return;
+    }
+
+    case "knife":
+      await db.insert(knifeChanges).values({ ...base, changedAt: at, cause: e.cause }).onConflictDoNothing({ target: knifeChanges.id });
+      return;
+
+    case "racked": {
+      await started();
+      const racks = await dayRacks(db, day.id);
+      const asked = racks.find((x) => x.rack === e.rack);
+      // Another iPad has since sent that rack to the chiller: this bird went on the next one.
+      const rack = asked?.chilled && e.at > asked.chilled.at ? currentRack({ racks }).rack : e.rack;
+      if (!Number.isInteger(rack) || rack < 1 || rack > 200) throw new ValidationError("That rack does not exist.");
+      await db.insert(rackedBirds).values({ ...base, rack, rackedAt: at }).onConflictDoNothing({ target: rackedBirds.id });
+      return;
+    }
+
+    case "rack_in": {
+      const [saved] = await db.select({ id: chillEntries.id }).from(chillEntries).where(eq(chillEntries.id, e.id));
+      if (saved) return;
+      if (!Number.isInteger(e.birds) || e.birds < 1 || e.birds > 1000) throw new ValidationError("Check the number of birds on the rack.");
+      if (!Number.isInteger(e.rack) || e.rack < 1 || e.rack > 200) throw new ValidationError("That rack does not exist.");
+      try {
+        await db.insert(chillEntries).values({ ...base, rack: e.rack, birds: e.birds, chilledAt: at });
+      } catch (error) {
+        if (isUniqueViolation(error)) throw new ValidationError(`Rack ${e.rack} is already in the chiller.`);
+        throw error;
+      }
+      return;
+    }
+
+    case "room_temp":
+      await db.insert(roomReadings).values({ ...base, readAt: at, temperatureC: temperature(e.temperatureC) }).onConflictDoNothing({ target: roomReadings.id });
+      return;
+
+    case "probe":
+      await db.insert(birdProbes).values({ ...base, stage: "chiller", probedAt: at, temperatureC: temperature(e.temperatureC) }).onConflictDoNothing({ target: birdProbes.id });
+      return;
+
     case "undo": {
       const [person] = await db.select({ name: slaughterPeople.name }).from(slaughterPeople).where(eq(slaughterPeople.id, e.personId));
       const undone = { isCurrent: false, correctedBy: device.createdBy, correctedAt: at, correctionReason: `Undone by ${person.name}` };
+      if (e.target === "done" || e.target === "racked" || e.target === "rack_in") {
+        const table = { done: evisceratedBirds, racked: rackedBirds, rack_in: chillEntries }[e.target];
+        if (e.target === "racked") {
+          const [bird] = await db.select({ rack: rackedBirds.rack }).from(rackedBirds).where(and(eq(rackedBirds.id, e.targetId), eq(rackedBirds.isCurrent, true)));
+          if (bird && (await dayRacks(db, day.id)).some((x) => x.rack === bird.rack && x.chilled)) throw new ValidationError(`Rack ${bird.rack} is already in the chiller, so its count stands.`);
+        }
+        await db.update(table).set(undone).where(and(eq(table.id, e.targetId), eq(table.slaughterDayId, day.id), eq(table.isCurrent, true)));
+        return;
+      }
       if (e.target === "fill") {
         const [bird] = await db.select({ id: slaughterBirds.id }).from(slaughterBirds).where(and(eq(slaughterBirds.coneFillId, e.targetId), eq(slaughterBirds.isCurrent, true)));
         if (bird) throw new ValidationError("That bird has already left the cone.");
@@ -517,6 +726,27 @@ export async function finishAssistDay(db: Db, device: Device, input: { slaughter
 }
 
 /**
+ * The clean room closes the day once slaughter has finished and every rack is in the chiller. Counts
+ * that do not agree from the cones to the racks, or an iPad that has gone quiet, need a reason.
+ */
+export async function closeAssistDay(db: Db, device: Device, input: { slaughterDayId: string; personId: string; note?: string | null }): Promise<void> {
+  const day = await deviceDay(db, device, input.slaughterDayId);
+  if (day.closedAt) return;
+  if (!(await isOnFarm(db, device.farmId, input.personId))) throw new ValidationError("That name is not on this farm's list.");
+  if (!day.finishedAt) throw new ValidationError("The slaughter-man has not finished yet.");
+  const { day: state, silent } = await getAssistState(db, device);
+  if (!state || state.id !== day.id) throw new ValidationError("That day is no longer open on the iPads.");
+  if (currentRack(state).birds) throw new ValidationError("There is still a rack to go into the chiller.");
+  const { waitingToGut, waitingToRack } = processed(state);
+  const note = input.note?.trim().slice(0, 500) || null;
+  if ((waitingToGut !== 0 || waitingToRack !== 0 || silent.length) && !note) throw new ValidationError("The bird counts do not agree. Say why before you close the day.");
+  await db
+    .update(slaughterDays)
+    .set({ closedAt: new Date(), closedPersonId: input.personId, closeNote: note })
+    .where(and(eq(slaughterDays.id, day.id), isNull(slaughterDays.closedAt)));
+}
+
+/**
  * Staging only (the route checks): puts a finished practice day on an earlier free date, so another
  * can be run today. Nothing is deleted.
  */
@@ -560,5 +790,40 @@ export async function getAssistRecords(db: Db, actor: Actor, day: DayRow) {
     .leftJoin(slaughterPeople, eq(slaughterPeople.id, slaughterSources.personId))
     .where(eq(slaughterSources.slaughterDayId, day.id))
     .orderBy(asc(slaughterSources.createdAt));
-  return { checks, sources, shortestBleed: bleed.shortest, class2: bleed.class2, class3: bleed.class3, finishedBy: finisher?.name ?? null };
+  const work = await db
+    .select({
+      id: evisceratedBirds.id,
+      at: evisceratedBirds.doneAt,
+      outcome: evisceratedBirds.outcome,
+      parts: evisceratedBirds.parts,
+      reason: evisceratedBirds.unfitReason,
+      wasteClass: evisceratedBirds.wasteClass,
+      vet: evisceratedBirds.vetInstructed,
+      person: slaughterPeople.name,
+    })
+    .from(evisceratedBirds)
+    .innerJoin(slaughterPeople, eq(slaughterPeople.id, evisceratedBirds.personId))
+    .where(and(eq(evisceratedBirds.slaughterDayId, day.id), eq(evisceratedBirds.isCurrent, true)))
+    .orderBy(asc(evisceratedBirds.doneAt));
+  const knives = await db
+    .select({ person: slaughterPeople.name, cause: knifeChanges.cause, times: sql<number>`count(*)::int` })
+    .from(knifeChanges)
+    .innerJoin(slaughterPeople, eq(slaughterPeople.id, knifeChanges.personId))
+    .where(and(eq(knifeChanges.slaughterDayId, day.id), eq(knifeChanges.isCurrent, true)))
+    .groupBy(slaughterPeople.name, knifeChanges.cause)
+    .orderBy(asc(slaughterPeople.name));
+  const room = await db
+    .select({ id: roomReadings.id, at: roomReadings.readAt, temperatureC: roomReadings.temperatureC, person: slaughterPeople.name })
+    .from(roomReadings)
+    .leftJoin(slaughterPeople, eq(slaughterPeople.id, roomReadings.personId))
+    .where(and(eq(roomReadings.slaughterDayId, day.id), eq(roomReadings.isCurrent, true)))
+    .orderBy(asc(roomReadings.readAt));
+  const probes = await db
+    .select({ id: birdProbes.id, at: birdProbes.probedAt, temperatureC: birdProbes.temperatureC, person: slaughterPeople.name })
+    .from(birdProbes)
+    .leftJoin(slaughterPeople, eq(slaughterPeople.id, birdProbes.personId))
+    .where(and(eq(birdProbes.slaughterDayId, day.id), eq(birdProbes.isCurrent, true)))
+    .orderBy(asc(birdProbes.probedAt));
+  const [closer] = day.closedPersonId ? await db.select({ name: slaughterPeople.name }).from(slaughterPeople).where(eq(slaughterPeople.id, day.closedPersonId)) : [];
+  return { work, knives, racks: await dayRacks(db, day.id), room, probes, closedBy: closer?.name ?? null, checks, sources, shortestBleed: bleed.shortest, class2: bleed.class2, class3: bleed.class3, finishedBy: finisher?.name ?? null };
 }

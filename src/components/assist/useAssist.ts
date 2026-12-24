@@ -1,16 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { type AssistEvent, type AssistState, type Station, applyEvents } from "@/lib/assist";
+import { type AssistEvent, type AssistState, type Station, UNDO_STATION, type UndoTarget, applyEvents } from "@/lib/assist";
 
 export type NewEvent = AssistEvent extends infer E ? (E extends AssistEvent ? Omit<E, "id" | "at" | "personId"> : never) : never;
 export type Me = { station: Station; personId: string };
 type Queued = { dayId: string; event: AssistEvent };
-type Undoable = { target: "fill" | "out"; id: string; dayId: string };
+type Undoable = { target: UndoTarget; id: string; dayId: string; personId: string };
 export type Problem = { id: string; error: string; at: string };
 
 const SEND = "zmmc-assist-send";
-const KEYS = { state: "zmmc-assist-state", queue: "zmmc-assist-queue", me: "zmmc-assist-me", offset: "zmmc-assist-offset", undo: "zmmc-assist-undo", problems: "zmmc-assist-problems" } as const;
+// The state key changes when the shape of the day does, so an old copy is never read as a new one.
+const KEYS = { state: "zmmc-assist-state-2", queue: "zmmc-assist-queue", me: "zmmc-assist-me", offset: "zmmc-assist-offset", undo: "zmmc-assist-undo", problems: "zmmc-assist-problems" } as const;
 const POLL_MS = 3000;
 const TIMEOUT_MS = 12_000;
 
@@ -175,8 +176,8 @@ export function useAssist() {
       const next = [...read<Queued[]>(KEYS.queue, []), { dayId, event: full }];
       write(KEYS.queue, next);
       setQueue(next);
-      if (full.type === "fill" || full.type === "out") {
-        const undo = [{ target: full.type, id: full.id, dayId }, ...read<Undoable[]>(KEYS.undo, [])].slice(0, 10);
+      if (full.type in UNDO_STATION) {
+        const undo = [{ target: full.type as UndoTarget, id: full.id, dayId, personId: full.personId }, ...read<Undoable[]>(KEYS.undo, [])].slice(0, 10);
         write(KEYS.undo, undo);
         setUndoList(undo);
       }
@@ -186,16 +187,17 @@ export function useAssist() {
     [now, state, sync],
   );
 
-  const undoable = undoList.filter((u) => u.dayId === state?.day?.id);
+  // Only this person's own taps, at the station they are on now.
+  const mine = useCallback((u: Undoable) => u.dayId === state?.day?.id && u.personId === me?.personId && UNDO_STATION[u.target] === me?.station, [state, me]);
   const undo = useCallback(() => {
     const list = read<Undoable[]>(KEYS.undo, []);
-    const last = list.find((u) => u.dayId === state?.day?.id);
+    const last = list.find(mine);
     if (!last) return;
     record({ type: "undo", target: last.target, targetId: last.id });
     const rest = list.filter((u) => u !== last);
     write(KEYS.undo, rest);
     setUndoList(rest);
-  }, [record, state]);
+  }, [mine, record]);
 
   /** The steps that need a signal. Returns what went wrong, or null. */
   const act = useCallback(
@@ -218,7 +220,7 @@ export function useAssist() {
     setProblems([]);
   }, []);
 
-  return { ready, paired, state, day, me, setMe, record, undo, canUndo: undoable.length > 0, waiting: queue.length, offline, problems, clearProblems, act, now };
+  return { ready, paired, state, day, me, setMe, record, undo, canUndo: undoList.some(mine), waiting: queue.length, offline, problems, clearProblems, act, now };
 }
 
 export type Assist = ReturnType<typeof useAssist>;

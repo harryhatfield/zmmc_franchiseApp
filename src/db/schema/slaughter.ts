@@ -36,6 +36,10 @@ export const slaughterDays = pgTable(
     // From Slaughter Assist: who finished, and why the bird count did not add up, if it did not.
     finishedPersonId: uuid("finished_person_id").references((): AnyPgColumn => slaughterPeople.id),
     finishNote: text("finish_note"),
+    // The clean room's close, once every bird is in the chiller. The note says why the counts did not agree, if they did not.
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    closedPersonId: uuid("closed_person_id").references((): AnyPgColumn => slaughterPeople.id),
+    closeNote: text("close_note"),
     notes: text("notes"),
     createdAt: createdAt(),
     createdBy: createdBy(),
@@ -91,12 +95,18 @@ export const chillEntries = pgTable(
     slaughterDayId: slaughterDayId(),
     birds: integer("birds").notNull(),
     chilledAt: timestamp("chilled_at", { withTimezone: true }).notNull(),
+    // From Slaughter Assist: a cooling rack leaving the pre-chill room. Empty when typed on the Slaughter page.
+    rack: integer("rack"),
+    personId: uuid("person_id").references((): AnyPgColumn => slaughterPeople.id),
+    deviceId: uuid("device_id").references((): AnyPgColumn => farmDevices.id),
     ...correction(),
     createdAt: createdAt(),
     createdBy: createdBy(),
   },
   (t) => [
     index("chill_entries_day_idx").on(t.slaughterDayId),
+    // A rack goes in once, whichever iPad said so.
+    uniqueIndex("chill_entries_one_per_rack_uq").on(t.slaughterDayId, t.rack).where(sql`${t.isCurrent}`),
     check("chill_entries_birds_range", sql`${t.birds} between 1 and 5000`),
     correctionComplete("chill_entries_correction_complete", t),
   ],
@@ -114,6 +124,9 @@ export const fridgeReadings = pgTable(
     note: text("note"),
     // Set when the reading was at or above the limit after the fridge had got below it.
     alertSentAt: timestamp("alert_sent_at", { withTimezone: true }),
+    // From Slaughter Assist.
+    personId: uuid("person_id").references((): AnyPgColumn => slaughterPeople.id),
+    deviceId: uuid("device_id").references((): AnyPgColumn => farmDevices.id),
     ...correction(),
     createdAt: createdAt(),
     createdBy: createdBy(),

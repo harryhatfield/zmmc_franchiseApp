@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { type Station } from "@/lib/assist";
+import { type ReactNode, useEffect, useState } from "react";
+import { type Station, processed } from "@/lib/assist";
 import { formatDate, formatDateWithDay, formatTime } from "@/lib/format";
+import { CleanRoom } from "./CleanRoom";
+import { Evisceration } from "./Evisceration";
 import { Cones, Fci, Finish, Stunner } from "./Slaughter";
 import { OtherBirds } from "./OtherBirds";
 import { DarkHead, Roundel, Stage, Tap, darkButton, gold, outline, solid, useScreenOn, useSettle } from "./parts";
@@ -30,6 +32,7 @@ function useOpensOffline() {
 export function AssistApp() {
   const assist = useAssist();
   const [view, setView] = useState<View | null>(null);
+  const [joining, setJoining] = useState<Station>("slaughter");
   useOpensOffline();
   const { day, me, state } = assist;
   const working = Boolean(me && day);
@@ -43,41 +46,62 @@ export function AssistApp() {
   // Reopened part way through: straight back to where the day had got to.
   const next: View = !day?.batch ? "batch" : !day.stunner?.ok ? "stunner" : !day.fci ? "fci" : day.finishedAt ? "finish" : "cones";
   const chosen = view ?? (me ? next : "stations");
-  if (chosen === "stations" || (!me && chosen !== "join")) return <Stations assist={assist} onSlaughter={() => setView("join")} />;
+  if (chosen === "stations" || (!me && chosen !== "join")) {
+    return (
+      <Stations
+        assist={assist}
+        onPick={(station) => {
+          setJoining(station);
+          setView("join");
+        }}
+      />
+    );
+  }
   if (chosen === "join" || !me) {
     return (
       <Join
         assist={assist}
+        station={joining}
         onBack={() => setView("stations")}
         onPick={(personId) => {
-          assist.setMe({ station: "slaughter", personId });
-          setView(next);
+          assist.setMe({ station: joining, personId });
+          setView(joining === "slaughter" ? next : null);
         }}
       />
+    );
+  }
+  const leave = () => {
+    assist.setMe(null);
+    setView("stations");
+  };
+  const name = state.people.find((p) => p.id === me.personId)?.name ?? "";
+  if (me.station !== "slaughter") {
+    if (!day?.fci) {
+      return (
+        <Notice title="Waiting for the slaughter-man" text="This opens by itself once the stunner check and FCI are done.">
+          <Tap id="waiting-leave" onTap={leave} className={darkButton}>
+            Change station
+          </Tap>
+        </Notice>
+      );
+    }
+    return (
+      <Stage>
+        <Header assist={assist} name={name} onLeave={leave}>
+          <Counts assist={assist} />
+        </Header>
+        {me.station === "evisceration" ? <Evisceration key={me.personId} assist={assist} name={name} /> : <CleanRoom assist={assist} />}
+        <Problems assist={assist} />
+      </Stage>
     );
   }
   if (chosen === "batch" || !day?.batch) return <PickBatch assist={assist} onBack={() => setView("stations")} onDone={() => setView(null)} />;
   // The checks cannot be skipped before the first bird. After a fault later in the day the cones stay
   // open, so birds already bleeding can come out, but no new bird can go in.
   const screen: View = chosen === "stunner" || (!day.stunner?.ok && !(day.startedAt && day.fci)) ? "stunner" : chosen === "fci" || !day.fci ? "fci" : day.finishedAt || chosen === "finish" ? "finish" : "cones";
-  const name = state.people.find((p) => p.id === me.personId)?.name ?? "";
-  const leave = () => {
-    assist.setMe(null);
-    setView("stations");
-  };
   return (
     <Stage>
-      <header className="flex h-[76px] flex-none items-center justify-between gap-4 bg-teal px-6 text-cream">
-        <div className="flex items-center gap-3.5">
-          <Roundel size={48} />
-          <div className="flex flex-col">
-            <span className="font-serif text-2xl leading-[1.1] font-bold text-gold">Slaughter Assist</span>
-            <span className="text-sm">
-              Batch {day.batch.code}, {name}
-            </span>
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
+      <Header assist={assist} name={name} onLeave={leave}>
           <div className="flex items-baseline gap-2 rounded-lg bg-gold px-4 py-2.5 text-teal">
             <span className="text-[15px] font-semibold">Passed on</span>
             <span className="text-2xl leading-none font-bold">{day.passed}</span>
@@ -96,14 +120,7 @@ export function AssistApp() {
               Back to the cones
             </Tap>
           ) : null}
-        </div>
-        <div className="flex items-center gap-3.5">
-          <Saved assist={assist} />
-          <Tap id="leave" onTap={leave} className="min-h-[60px] border border-gold px-5 text-[15px] !font-semibold">
-            Change station
-          </Tap>
-        </div>
-      </header>
+      </Header>
       {screen === "stunner" ? (
         <Stunner key="stunner" assist={assist} onDone={() => setView(day.fci ? "cones" : "fci")} />
       ) : screen === "fci" ? (
@@ -116,6 +133,48 @@ export function AssistApp() {
       <Problems assist={assist} />
     </Stage>
   );
+}
+
+/** The bar across the top of every station: the birds, who is on this iPad, and whether everything has been sent. */
+function Header({ assist, name, onLeave, children }: { assist: Assist; name: string; onLeave: () => void; children: ReactNode }) {
+  return (
+    <header className="flex h-[76px] flex-none items-center justify-between gap-4 bg-teal px-6 text-cream">
+      <div className="flex items-center gap-3.5">
+        <Roundel size={48} />
+        <div className="flex flex-col">
+          <span className="font-serif text-2xl leading-[1.1] font-bold text-gold">Slaughter Assist</span>
+          <span className="text-sm">
+            Batch {assist.day?.batch?.code}, {name}
+          </span>
+        </div>
+      </div>
+      <div className="flex items-center gap-2">{children}</div>
+      <div className="flex items-center gap-3.5">
+        <Saved assist={assist} />
+        <Tap id="leave" onTap={onLeave} className="min-h-[60px] border border-gold px-5 text-[15px] !font-semibold">
+          Change station
+        </Tap>
+      </div>
+    </header>
+  );
+}
+
+/** Birds through each station so far. */
+function stationCounts(assist: Assist): Record<Station, number> {
+  const { day } = assist;
+  if (!day) return { slaughter: 0, evisceration: 0, clean_room: 0 };
+  const { done, racked } = processed(day);
+  return { slaughter: day.passed, evisceration: done, clean_room: racked };
+}
+
+function Counts({ assist }: { assist: Assist }) {
+  const counts = stationCounts(assist);
+  return ([["slaughter", "Slaughter"], ["evisceration", "Evisceration"], ["clean_room", "Clean room"]] as const).map(([station, label]) => (
+    <div key={station} className={`flex items-baseline gap-2 rounded-lg px-4 py-2.5 ${station === assist.me?.station ? "bg-gold text-teal" : "bg-[#1d2b2b] text-cream"}`}>
+      <span className="text-[15px] font-semibold">{label}</span>
+      <span className="text-2xl leading-none font-bold">{counts[station]}</span>
+    </div>
+  ));
 }
 
 function Saved({ assist }: { assist: Assist }) {
@@ -148,13 +207,14 @@ function Problems({ assist }: { assist: Assist }) {
   );
 }
 
-function Notice({ title, text }: { title: string; text: string }) {
+function Notice({ title, text, children }: { title: string; text: string; children?: ReactNode }) {
   return (
     <Stage dark>
       <div className="flex flex-1 flex-col items-center justify-center gap-5 text-center">
         <Roundel size={120} />
         <h1 className="font-serif text-[56px] font-bold text-gold">{title}</h1>
         <p className="text-2xl">{text}</p>
+        {children}
       </div>
     </Stage>
   );
@@ -208,40 +268,40 @@ function Pair({ assist }: { assist: Assist }) {
   );
 }
 
-function Stations({ assist, onSlaughter }: { assist: Assist; onSlaughter: () => void }) {
+const STATION_CARDS: { station: Station; text: string; counted: string }[] = [
+  { station: "slaughter", text: "Stunner check, FCI and bird numbers, then the five bleed cone timers.", counted: "birds passed on" },
+  { station: "evisceration", text: "Count birds, reject whole or part, knife change every 5.", counted: "birds done" },
+  { station: "clean_room", text: "Birds onto racks in pre-chill, then each rack into the chiller.", counted: "birds on racks" },
+];
+
+function Stations({ assist, onPick }: { assist: Assist; onPick: (station: Station) => void }) {
   const { day, state } = assist;
-  const who = state!.presence.filter((p) => p.station === "slaughter" && !p.thisDevice).map((p) => state!.people.find((x) => x.id === p.personId)?.name).filter(Boolean);
-  const sub = !day ? "No slaughter started today." : `Batch ${day.batch?.code ?? "not chosen"}, ${formatDateWithDay(day.date)}. ${day.finishedAt ? `Slaughter finished ${formatTime(day.finishedAt)}.` : day.startedAt ? `Slaughter started ${formatTime(day.startedAt)}.` : "Slaughter has not started."}`;
-  const card = "flex flex-col justify-between rounded-2xl p-7 text-left";
-  const later = (name: string, text: string) => (
-    <section className={`${card} border-2 border-dashed border-cream/40`}>
-      <div className="flex flex-col gap-2.5">
-        <h2 className="font-serif text-[42px] leading-none font-bold">{name}</h2>
-        <p className="text-lg leading-normal">{text}</p>
-      </div>
-      <p className="text-xl font-semibold text-gold">Not built yet. This comes in stage 2.</p>
-    </section>
-  );
+  const counts = stationCounts(assist);
+  const sub = !day ? "No slaughter started today." : `Batch ${day.batch?.code ?? "not chosen"}, ${formatDateWithDay(day.date)}. ${day.closedAt ? `Day closed ${formatTime(day.closedAt)}.` : day.finishedAt ? `Slaughter finished ${formatTime(day.finishedAt)}.` : day.startedAt ? `Slaughter started ${formatTime(day.startedAt)}.` : "Slaughter has not started."}`;
   return (
     <Stage dark>
       <DarkHead title="Choose your station" sub={sub} action={<Saved assist={assist} />} />
       <main className="grid flex-1 grid-cols-3 gap-5 px-8 pb-8">
-        <Tap id="station-slaughter" onTap={onSlaughter} className={`${card} bg-cream-50 !font-normal text-teal`}>
-          <span className="flex flex-col gap-2.5">
-            <span className="font-serif text-[42px] leading-none font-bold">Slaughter-man</span>
-            <span className="text-lg leading-normal text-ink">Stunner check, FCI and bird numbers, then the five bleed cone timers.</span>
-          </span>
-          <span className="flex flex-col gap-1">
-            <span className="text-[88px] leading-none font-bold">{day?.passed ?? 0}</span>
-            <span className="text-lg text-muted">birds passed on</span>
-          </span>
-          <span className="flex flex-col gap-3.5">
-            <span className="text-[17px] font-semibold">{who.length ? `${who.join(" and ")} on this station` : "Nobody here now"}</span>
-            <span className={`flex min-h-[76px] items-center justify-center rounded-xl text-[22px] font-bold ${who.length ? solid : gold}`}>{who.length ? "Join station" : "Start here"}</span>
-          </span>
-        </Tap>
-        {later("Evisceration", "Count birds, reject whole or part, knife change every 5.")}
-        {later("Clean room / QC", "Birds onto racks in pre-chill, then each rack into the chiller.")}
+        {STATION_CARDS.map(({ station, text, counted }) => {
+          const who = state!.presence.filter((p) => p.station === station && !p.thisDevice).map((p) => state!.people.find((x) => x.id === p.personId)?.name).filter(Boolean);
+          const early = station !== "slaughter" && !day?.fci;
+          return (
+            <Tap key={station} id={`station-${station}`} onTap={() => onPick(station)} className="flex flex-col justify-between rounded-2xl bg-cream-50 p-7 text-left !font-normal text-teal">
+              <span className="flex flex-col gap-2.5">
+                <span className="font-serif text-[42px] leading-none font-bold">{NAMES[station]}</span>
+                <span className="text-lg leading-normal text-ink">{text}</span>
+              </span>
+              <span className="flex flex-col gap-1">
+                <span className="text-[88px] leading-none font-bold">{counts[station]}</span>
+                <span className="text-lg text-muted">{counted}</span>
+              </span>
+              <span className="flex flex-col gap-3.5">
+                <span className="text-[17px] font-semibold">{who.length ? `${who.join(" and ")} on this station` : early ? "Opens once the FCI is done" : "Nobody here now"}</span>
+                <span className={`flex min-h-[76px] items-center justify-center rounded-xl text-[22px] font-bold ${who.length || early ? solid : gold}`}>{who.length || early ? "Join station" : "Start here"}</span>
+              </span>
+            </Tap>
+          );
+        })}
       </main>
       <p className="px-8 pb-4 text-sm text-cream/70">
         {state!.farm.name}, {state!.device.name}
@@ -250,14 +310,20 @@ function Stations({ assist, onSlaughter }: { assist: Assist; onSlaughter: () => 
   );
 }
 
-function Join({ assist, onPick, onBack }: { assist: Assist; onPick: (personId: string) => void; onBack: () => void }) {
+const JOIN_NOTES: Record<Station, string> = {
+  slaughter: "Your name goes on the stunner check, the FCI and every bird.",
+  evisceration: "One iPad each: your birds and your knife changes are counted under your name.",
+  clean_room: "Your name goes on every bird, rack and temperature.",
+};
+
+function Join({ assist, station, onPick, onBack }: { assist: Assist; station: Station; onPick: (personId: string) => void; onBack: () => void }) {
   const { people, presence } = assist.state!;
   const cols = people.length > 6 ? "grid-cols-4" : people.length > 4 ? "grid-cols-3" : "grid-cols-2";
   return (
     <Stage dark>
       <DarkHead
-        title={`${NAMES.slaughter}: tap your name`}
-        sub="Your name goes on the stunner check, the FCI and every bird."
+        title={`${NAMES[station]}: tap your name`}
+        sub={JOIN_NOTES[station]}
         action={
           <Tap id="join-back" onTap={onBack} className={darkButton}>
             Back to stations

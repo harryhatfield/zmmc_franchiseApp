@@ -7,7 +7,7 @@
  */
 import { isIsoDate } from "./dates";
 import { parseCph } from "./farm-profile";
-import type { UnfitReason } from "./slaughter";
+import { FRIDGE_LIMIT_C, type UnfitReason, fridgeStatus } from "./slaughter";
 
 export const BLEED_SECONDS = 90;
 export const CONES = 5;
@@ -15,7 +15,17 @@ export const CONES = 5;
 export const STATIONS = ["slaughter", "evisceration", "clean_room"] as const;
 export type Station = (typeof STATIONS)[number];
 
-/** Reasons a bird can be rejected for at the cones. Dead on arrival is counted in the FCI instead. */
+/** Each person at evisceration changes knife after this many birds, and straight after any reject (Harry, 23/12/2026). */
+export const KNIFE_EVERY = 5;
+/** A full cooling rack. Staff can go past it, or send a rack part full. */
+export const RACK_BIRDS = 150;
+export const ROOM_READING_MINUTES = 15;
+
+export const PARTS = ["Wing", "Leg", "Breast", "Skin", "Giblets", "Other"] as const;
+export type Part = (typeof PARTS)[number];
+export type KnifeCause = "five_birds" | "reject" | "early";
+
+/** Reasons a bird can be rejected for at the cones, and at evisceration. Dead on arrival is counted in the FCI instead. */
 export const REJECT_REASONS = [
   { value: "bruising", label: "Bruising" },
   { value: "skin_damage", label: "Skin damage or tear" },
@@ -131,8 +141,47 @@ export type AssistEvent = Base &
     | { type: "fci"; birdsReceived: number; deadOnArrival: number }
     | { type: "fill"; cone: number }
     | { type: "out"; fillId: string; reject: { reason: RejectReason; vet: boolean } | null }
-    | { type: "undo"; target: "fill" | "out"; targetId: string }
+    // Evisceration. With parts, only those are rejected and the bird carries on.
+    | { type: "done"; reject: { parts: Part[] | null; reason: RejectReason; vet: boolean } | null }
+    | { type: "knife"; cause: KnifeCause }
+    // Clean room.
+    | { type: "racked"; rack: number }
+    | { type: "rack_in"; rack: number; birds: number }
+    | { type: "room_temp"; temperatureC: number }
+    | { type: "chiller_temp"; temperatureC: number }
+    | { type: "probe"; temperatureC: number }
+    | { type: "undo"; target: UndoTarget; targetId: string }
   );
+
+/** The taps "Undo last" can take back, and the station each belongs to. */
+export const UNDO_STATION = { fill: "slaughter", out: "slaughter", done: "evisceration", racked: "clean_room", rack_in: "clean_room" } as const satisfies Record<string, Station>;
+export type UndoTarget = keyof typeof UNDO_STATION;
+export const UNDO_TARGETS = Object.keys(UNDO_STATION) as UndoTarget[];
+
+export type Outcome = "complete" | "partial" | "rejected";
+export const outcomeOf = (reject: { parts: Part[] | null } | null): Outcome => (!reject ? "complete" : reject.parts ? "partial" : "rejected");
+
+/** One person's work at evisceration. */
+export type Gutter = {
+  personId: string;
+  /** Birds sent on to the clean room, part rejects included. */
+  done: number;
+  partials: number;
+  rejected: number;
+  /** Since their last knife change. */
+  since: number;
+  rejectsSince: number;
+  changedAt: string | null;
+};
+
+export type Rack = {
+  rack: number;
+  /** Birds tapped on. */
+  birds: number;
+  firstAt: string | null;
+  /** Once it is in the chiller: when, and the count confirmed then. */
+  chilled: { id: string; at: string; birds: number } | null;
+};
 
 export type DayState = {
   id: string;
@@ -149,7 +198,42 @@ export type DayState = {
   rejected: number;
   /** Recent birds taken out of a cone, so an undo can put one back. */
   recentOut: { id: string; fillId: string; cone: number; startedAt: string; fit: boolean }[];
+  evisceration: Gutter[];
+  recentDone: { id: string; personId: string; at: string; outcome: Outcome }[];
+  racks: Rack[];
+  recentRacked: { id: string; rack: number }[];
+  /** The latest pre-chill room reading. */
+  room: { temperatureC: number; at: string } | null;
+  chiller: { id: string; readAt: string; temperatureC: number }[];
+  /** The latest probe of a bird because of the chiller. */
+  probe: { temperatureC: number; at: string } | null;
+  /** When the clean room closed the day. */
+  closedAt: string | null;
 };
+
+const newGutter = (personId: string): Gutter => ({ personId, done: 0, partials: 0, rejected: 0, since: 0, rejectsSince: 0, changedAt: null });
+export const gutter = (day: DayState, personId: string): Gutter => day.evisceration.find((g) => g.personId === personId) ?? newGutter(personId);
+
+function withGutter(day: DayState, personId: string, change: (g: Gutter) => Partial<Gutter>): DayState {
+  const now = gutter(day, personId);
+  return { ...day, evisceration: [...day.evisceration.filter((g) => g !== now), { ...now, ...change(now) }] };
+}
+
+/** Adds a bird to someone's counts, or with -1 takes it off. `counts` is false for a bird from before their last knife change. */
+function countBird(day: DayState, personId: string, outcome: Outcome, n: 1 | -1, counts: boolean): DayState {
+  return withGutter(day, personId, (g) => ({
+    done: g.done + (outcome === "rejected" ? 0 : n),
+    partials: g.partials + (outcome === "partial" ? n : 0),
+    rejected: g.rejected + (outcome === "rejected" ? n : 0),
+    since: g.since + (counts ? n : 0),
+    rejectsSince: g.rejectsSince + (counts && outcome !== "complete" ? n : 0),
+  }));
+}
+
+function withRack(day: DayState, rack: number, change: (r: Rack) => Partial<Rack>): DayState {
+  const now = day.racks.find((r) => r.rack === rack) ?? { rack, birds: 0, firstAt: null, chilled: null };
+  return { ...day, racks: [...day.racks.filter((r) => r !== now), { ...now, ...change(now) }].sort((a, b) => a.rack - b.rack) };
+}
 
 /** The day as it will be once these events are saved. */
 export function applyEvents(day: DayState, events: readonly AssistEvent[]): DayState {
@@ -173,7 +257,39 @@ export function applyEvents(day: DayState, events: readonly AssistEvent[]): DayS
           recentOut: [{ id: e.id, fillId: fill.fillId, cone: fill.cone, startedAt: fill.startedAt, fit: !e.reject }, ...d.recentOut],
         };
       }
+      case "done": {
+        if (d.recentDone.some((x) => x.id === e.id)) return d;
+        const outcome = outcomeOf(e.reject);
+        return { ...countBird(d, e.personId, outcome, 1, true), recentDone: [{ id: e.id, personId: e.personId, at: e.at, outcome }, ...d.recentDone] };
+      }
+      case "knife":
+        return withGutter(d, e.personId, () => ({ since: 0, rejectsSince: 0, changedAt: e.at }));
+      case "racked": {
+        if (d.recentRacked.some((x) => x.id === e.id)) return d;
+        return { ...withRack(d, e.rack, (r) => ({ birds: r.birds + 1, firstAt: r.firstAt ?? e.at })), recentRacked: [{ id: e.id, rack: e.rack }, ...d.recentRacked] };
+      }
+      case "rack_in":
+        return withRack(d, e.rack, (r) => ({ chilled: r.chilled ?? { id: e.id, at: e.at, birds: e.birds } }));
+      case "room_temp":
+        return { ...d, room: { temperatureC: e.temperatureC, at: e.at } };
+      case "chiller_temp":
+        if (d.chiller.some((x) => x.id === e.id)) return d;
+        return { ...d, chiller: [...d.chiller, { id: e.id, readAt: e.at, temperatureC: e.temperatureC }] };
+      case "probe":
+        return { ...d, probe: { temperatureC: e.temperatureC, at: e.at } };
       case "undo": {
+        if (e.target === "done") {
+          const bird = d.recentDone.find((x) => x.id === e.targetId);
+          if (!bird) return d;
+          const { changedAt } = gutter(d, bird.personId);
+          return { ...countBird(d, bird.personId, bird.outcome, -1, !changedAt || bird.at > changedAt), recentDone: d.recentDone.filter((x) => x !== bird) };
+        }
+        if (e.target === "racked") {
+          const bird = d.recentRacked.find((x) => x.id === e.targetId);
+          if (!bird) return d;
+          return { ...withRack(d, bird.rack, (r) => ({ birds: r.birds - 1, firstAt: r.birds > 1 ? r.firstAt : null })), recentRacked: d.recentRacked.filter((x) => x !== bird) };
+        }
+        if (e.target === "rack_in") return { ...d, racks: d.racks.map((r) => (r.chilled?.id === e.targetId ? { ...r, chilled: null } : r)) };
         if (e.target === "fill") return { ...d, cones: d.cones.filter((c) => c.fillId !== e.targetId) };
         const out = d.recentOut.find((o) => o.id === e.targetId);
         if (!out) return d;
@@ -192,6 +308,62 @@ export function applyEvents(day: DayState, events: readonly AssistEvent[]): DayS
 /** Live birds not yet in a cone. Null until the FCI is confirmed. Below zero means more birds than were counted in. */
 export function birdsToGo(day: DayState): number | null {
   return day.fci ? day.fci.birdsReceived - day.fci.deadOnArrival - day.passed - day.rejected - day.cones.length : null;
+}
+
+const sum = (list: readonly number[]) => list.reduce((a, b) => a + b, 0);
+
+/** Does this person have to change their knife before the next bird? */
+export function knifeDue(g: Gutter): Exclude<KnifeCause, "early"> | null {
+  return g.rejectsSince > 0 ? "reject" : g.since >= KNIFE_EVERY ? "five_birds" : null;
+}
+
+/** Birds through each step after the cones. Below zero waiting means more were counted at that step than reached it. */
+export function processed(day: DayState) {
+  const done = sum(day.evisceration.map((g) => g.done));
+  const rejected = sum(day.evisceration.map((g) => g.rejected));
+  const racked = sum(day.racks.map((r) => r.chilled?.birds ?? r.birds));
+  return {
+    done,
+    rejected,
+    racked,
+    chilled: sum(day.racks.map((r) => r.chilled?.birds ?? 0)),
+    waitingToGut: day.passed - done - rejected,
+    waitingToRack: done - racked,
+  };
+}
+
+/** The rack being filled: the first with birds on it that is not in the chiller, or a new one. */
+export function currentRack(day: Pick<DayState, "racks">): Rack {
+  const open = day.racks.find((r) => !r.chilled && r.birds > 0);
+  return open ?? { rack: Math.max(0, ...day.racks.filter((r) => r.chilled).map((r) => r.rack)) + 1, birds: 0, firstAt: null, chilled: null };
+}
+
+/** When the pre-chill room is next due to be read, while a rack is filling. A time in the past is due now. */
+export function roomDueAt(day: DayState): number | null {
+  const { firstAt } = currentRack(day);
+  if (!firstAt) return null;
+  const last = day.room ? new Date(day.room.at).getTime() + ROOM_READING_MINUTES * 60_000 : 0;
+  return Math.max(last, new Date(firstAt).getTime());
+}
+
+/** The chiller: when it is next due to be read, and whether its last reading means a bird must be probed. */
+export function chillerNow(day: DayState): { latest: DayState["chiller"][number] | null; dueAt: number | null; probeNeeded: boolean } {
+  const { latest, nextDueAt, alertIds } = fridgeStatus(day.chiller);
+  const firstIn = day.racks.flatMap((r) => (r.chilled ? [new Date(r.chilled.at).getTime()] : [])).sort((a, b) => a - b)[0] ?? null;
+  const reading = day.chiller.find((r) => r.id === latest?.id) ?? null;
+  return {
+    latest: reading,
+    dueAt: firstIn === null ? null : reading ? (nextDueAt?.getTime() ?? null) : firstIn,
+    probeNeeded: Boolean(reading && alertIds.includes(reading.id) && (!day.probe || day.probe.at < reading.readAt)),
+  };
+}
+
+export const tooWarm = (temperatureC: number) => temperatureC > FRIDGE_LIMIT_C;
+
+/** "45 min", "1 h 05 min" */
+export function howLong(from: string, now: number): string {
+  const m = Math.max(0, Math.floor((now - new Date(from).getTime()) / 60_000));
+  return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min` : `${m} min`;
 }
 
 /** Share of the birds set that did not reach slaughter. Dead on arrival is counted separately. */
@@ -226,4 +398,6 @@ export type AssistState = {
   /** Batches to choose from, when today's slaughter has none yet or has not started. */
   batches: { id: string; code: string; breed: string; arrivalDate: string | null; birdsSet: number; dueThisWeek: boolean }[];
   day: DayState | null;
+  /** iPads left on a station that have not checked in for a while: they may hold taps not yet sent. */
+  silent: { name: string; lastSeenAt: string }[];
 };

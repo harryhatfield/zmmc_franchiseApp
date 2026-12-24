@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { type AssistEvent, type BirdSource, type DayState, applyEvents, birdsToGo, checkSource, clock, coneView, fciChecks, mortalityPercent, wasteClass } from "./assist";
+import { type AssistEvent, type BirdSource, type DayState, applyEvents, birdsToGo, checkSource, chillerNow, clock, coneView, currentRack, fciChecks, gutter, howLong, knifeDue, mortalityPercent, processed, roomDueAt, wasteClass } from "./assist";
 
 const start = Date.parse("2027-04-13T08:00:00Z");
 const at = (seconds: number) => new Date(start + seconds * 1000).toISOString();
-const empty: DayState = { id: "d", date: "2027-04-13", finishedAt: null, batch: null, stunner: null, fci: { birdsReceived: 250, deadOnArrival: 2, at: at(-60) }, startedAt: null, cones: [], passed: 0, rejected: 0, recentOut: [] };
+const empty: DayState = { id: "d", date: "2027-04-13", finishedAt: null, batch: null, stunner: null, fci: { birdsReceived: 250, deadOnArrival: 2, at: at(-60) }, startedAt: null, cones: [], passed: 0, rejected: 0, recentOut: [], evisceration: [], recentDone: [], racks: [], recentRacked: [], room: null, chiller: [], probe: null, closedAt: null };
 const fill = (id: string, cone: number, s: number): AssistEvent => ({ type: "fill", id, cone, at: at(s), personId: "p" });
 const out = (id: string, fillId: string, s: number, reject: { reason: "bruising"; vet: boolean } | null = null): AssistEvent => ({ type: "out", id, fillId, at: at(s), personId: "p", reject });
 
@@ -74,4 +74,67 @@ describe("FCI typed in for other birds", () => {
     expect(fciChecks({ ...ok, healthNotes: "Lame birds" })[2]).toMatch(/vet/);
     expect(fciChecks({ ...ok, salmonella: "positive" })[2]).toMatch(/vet/);
   });
+});
+
+describe("evisceration", () => {
+  const done = (id: string, s: number, reject: "whole" | "part" | null = null, personId = "p"): AssistEvent => ({ type: "done", id, at: at(s), personId, reject: reject ? { parts: reject === "part" ? ["Leg"] : null, reason: "bruising", vet: false } : null });
+  const knife = (s: number, personId = "p"): AssistEvent => ({ type: "knife", id: `k${s}`, at: at(s), personId, cause: "five_birds" });
+  const undo = (targetId: string, s: number): AssistEvent => ({ type: "undo", id: `u${s}`, at: at(s), personId: "p", target: "done", targetId });
+  const five = [1, 2, 3, 4, 5].map((n) => done(`b${n}`, n));
+
+  it("asks for a knife change at five birds, for that person only", () => {
+    expect(knifeDue(gutter(applyEvents(empty, five.slice(0, 4)), "p"))).toBeNull();
+    const day = applyEvents(empty, [...five, done("x", 6, null, "q")]);
+    expect(knifeDue(gutter(day, "p"))).toBe("five_birds");
+    expect(knifeDue(gutter(day, "q"))).toBeNull();
+    expect(knifeDue(gutter(applyEvents(day, [knife(7)]), "p"))).toBeNull();
+  });
+  it("asks straight after a whole or part reject, and the count starts again", () => {
+    for (const kind of ["whole", "part"] as const) {
+      const day = applyEvents(empty, [done("a", 1), done("b", 2, kind)]);
+      expect(knifeDue(gutter(day, "p"))).toBe("reject");
+      expect(gutter(applyEvents(day, [knife(3)]), "p")).toMatchObject({ since: 0, changedAt: at(3) });
+    }
+  });
+  it("undo takes the bird off and lifts the alert, without touching the count after a change", () => {
+    const day = applyEvents(empty, [...five, undo("b5", 6)]);
+    expect(gutter(day, "p")).toMatchObject({ done: 4, since: 4 });
+    const changed = applyEvents(empty, [...five, knife(6), done("c", 7), undo("b5", 8)]);
+    expect(gutter(changed, "p")).toMatchObject({ done: 5, since: 1 });
+  });
+  it("a part reject carries on to the clean room, a whole one does not", () => {
+    const day = applyEvents({ ...empty, passed: 5 }, [done("a", 1), done("b", 2, "part"), done("c", 3, "whole")]);
+    expect(processed(day)).toMatchObject({ done: 2, rejected: 1, waitingToGut: 2, waitingToRack: 2 });
+  });
+});
+
+describe("clean room", () => {
+  const on = (id: string, rack: number, s: number): AssistEvent => ({ type: "racked", id, rack, at: at(s), personId: "p" });
+  const into = (id: string, rack: number, birds: number, s: number): AssistEvent => ({ type: "rack_in", id, rack, birds, at: at(s), personId: "p" });
+  const temp = (type: "room_temp" | "chiller_temp" | "probe", temperatureC: number, s: number): AssistEvent => ({ type, id: `${type}${s}`, temperatureC, at: at(s), personId: "p" });
+
+  it("starts the next rack once one is in the chiller, and counts what was confirmed", () => {
+    const day = applyEvents(empty, [on("a", 1, 0), on("b", 1, 5), into("r", 1, 3, 10)]);
+    expect(currentRack(day)).toMatchObject({ rack: 2, birds: 0 });
+    expect(processed(day)).toMatchObject({ racked: 3, chilled: 3 });
+    const back = applyEvents(day, [{ type: "undo", id: "u", at: at(12), personId: "p", target: "rack_in", targetId: "r" }]);
+    expect(currentRack(back)).toMatchObject({ rack: 1, birds: 2, firstAt: at(0) });
+  });
+  it("wants the pre-chill room read every 15 minutes while a rack fills", () => {
+    expect(roomDueAt(empty)).toBeNull();
+    const day = applyEvents(empty, [on("a", 1, 60)]);
+    expect(roomDueAt(day)).toBe(start + 60_000);
+    expect(roomDueAt(applyEvents(day, [temp("room_temp", 12.4, 100)]))).toBe(start + 1_000_000);
+    expect(roomDueAt(applyEvents(day, [into("r", 1, 1, 200)]))).toBeNull();
+  });
+  it("wants the chiller read hourly down to 4 °C, then a bird probed if it rises", () => {
+    const cooling = applyEvents(empty, [on("a", 1, 0), into("r", 1, 1, 10), temp("chiller_temp", 6, 20)]);
+    expect(chillerNow(cooling)).toMatchObject({ dueAt: start + 3_620_000, probeNeeded: false });
+    const cold = applyEvents(cooling, [temp("chiller_temp", 4, 100)]);
+    expect(chillerNow(cold)).toMatchObject({ dueAt: null, probeNeeded: false });
+    const warm = applyEvents(cold, [temp("chiller_temp", 4.1, 200)]);
+    expect(chillerNow(warm).probeNeeded).toBe(true);
+    expect(chillerNow(applyEvents(warm, [temp("probe", 3.8, 210)])).probeNeeded).toBe(false);
+  });
+  it("shows how long a rack has been filling", () => expect([howLong(at(0), start + 125_000), howLong(at(0), start + 3_900_000)]).toEqual(["2 min", "1 h 05 min"]));
 });

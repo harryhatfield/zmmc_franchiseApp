@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getDb } from "@/db/client";
 import { SALMONELLA } from "@/lib/assist";
 import { assistError, isPractice, notSetUp, requestDevice } from "@/server/assist-device";
-import { chooseBatch, finishAssistDay, getAssistState, setPracticeDayAside, startOtherSlaughter } from "@/server/data";
+import { chooseBatch, closeAssistDay, finishAssistDay, getAssistState, setPracticeDayAside, startOtherSlaughter } from "@/server/data";
 
 const text = (max: number) => z.string().max(max);
 const source = z.object({
@@ -27,11 +27,12 @@ const source = z.object({
 const bodySchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("batch"), batchId: z.uuid() }),
   z.object({ action: z.literal("other"), personId: z.uuid(), source }),
+  z.object({ action: z.literal("close"), slaughterDayId: z.uuid(), personId: z.uuid(), note: z.string().max(500).nullish() }),
   z.object({ action: z.literal("finish"), slaughterDayId: z.uuid(), personId: z.uuid(), note: z.string().max(500).nullish() }),
   z.object({ action: z.literal("practise"), slaughterDayId: z.uuid() }),
 ]);
 
-/** The steps that need a signal: choosing the birds, and finishing. */
+/** The steps that need a signal: choosing the birds, finishing slaughter, and closing the day. */
 export async function POST(request: Request) {
   try {
     const device = await requestDevice();
@@ -43,6 +44,7 @@ export async function POST(request: Request) {
     if (body.action === "batch") await chooseBatch(db, device, body.batchId);
     else if (body.action === "other") await startOtherSlaughter(db, device, body);
     else if (body.action === "finish") await finishAssistDay(db, device, body);
+    else if (body.action === "close") await closeAssistDay(db, device, body);
     else if (isPractice()) await setPracticeDayAside(db, device, body.slaughterDayId);
     else return NextResponse.json({ error: "Practice days are for staging only." }, { status: 403 });
     return NextResponse.json({ state: await getAssistState(db, device, { practice: isPractice() }) });
