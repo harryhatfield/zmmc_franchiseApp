@@ -111,6 +111,10 @@ room (racks, pre-chill and chiller readings, closing the day). A rack going into
 page and fridge alert emails work the same from either place. A step never waits for the one before it to sync:
 counts that do not agree are shown, and explained when the day is closed.
 
+`/slaughter/[dayId]/report` is the record for an FSA inspector, gathered by `src/server/data/slaughter-report.ts`.
+It shows corrected entries as well as live ones. `/slaughter-report/[dayId]` is the A4 version for saving as a PDF
+(`?log=full` adds every entry).
+
 ## Deploying
 
 See [`docs/deploy.md`](docs/deploy.md) (Hostinger, Neon, Resend, Cloudflare, migrations)

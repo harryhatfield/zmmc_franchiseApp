@@ -206,7 +206,10 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
   - Evisceration, an iPad each: birds, part and whole rejects, knife change every 5 birds and after any reject.
   - Clean room: birds onto racks (alert at 150), pre-chill room every 15 minutes, rack into the chiller, chiller readings, a bird probe if it goes back above 4 °C, close the day.
   - Includes the 4 °C fridge alert from pull request 33.
-- [ ] **Stage 3:** packing records and the inspector's report. **Stage 4:** van.
+- [x] **Inspector's report** (Harry, 24/12/2026; Vitest: 365 tests in total; checked on a practice day of 250 birds). No migration.
+  - Every bird accounted for, checks, temperatures, problems and corrections, and the full log. Exports as a PDF, with or without the full log.
+- [ ] **Packing records:** pages drawn, waiting for Harry to look at them. Then trace a pack on the report.
+- [ ] **Van delivery.**
 
 ## Planned: farm supplies
 
