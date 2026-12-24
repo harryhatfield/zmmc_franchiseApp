@@ -17,21 +17,21 @@ describe("parseTemperature", () => {
 });
 
 describe("fridgeStatus", () => {
-  it("cools with a reading due every 60 minutes until below 5 °C", () => {
+  it("cools with a reading due every 60 minutes until at 4 °C or below", () => {
     expect(fridgeStatus([]).phase).toBe("not_started");
     const s = fridgeStatus([
       { id: "a", readAt: at("10:00"), temperatureC: 14.2 },
-      { id: "b", readAt: at("11:00"), temperatureC: 8.1 },
+      { id: "b", readAt: at("11:00"), temperatureC: 4.1 },
     ]);
     expect(s.phase).toBe("cooling");
     expect(s.nextDueAt).toEqual(at("12:00"));
     expect(s.alertIds).toEqual([]);
   });
-  it("then monitors: any later reading at or above 5 °C is an alert", () => {
+  it("then monitors: any later reading above 4 °C is an alert", () => {
     const readings = [
       { id: "a", readAt: at("10:00"), temperatureC: 9 },
-      { id: "b", readAt: at("11:00"), temperatureC: 4.9 },
-      { id: "c", readAt: at("15:00"), temperatureC: 5.0 },
+      { id: "b", readAt: at("11:00"), temperatureC: 4.0 },
+      { id: "c", readAt: at("15:00"), temperatureC: 4.1 },
       { id: "d", readAt: at("18:00"), temperatureC: 3.2 },
     ];
     const s = fridgeStatus(readings);

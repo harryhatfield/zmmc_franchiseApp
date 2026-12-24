@@ -464,12 +464,12 @@ export function SlaughterPanel({
         </h2>
         <p aria-live="polite" className={`rounded-md px-3 py-2 ${fridge.alertIds.length ? "bg-red-50 font-semibold text-red-900" : overdue ? "bg-red-50 font-semibold text-red-900" : "bg-teal/5"}`}>
           {fridge.phase === "not_started"
-            ? "Take the first reading once the first birds go in. Then every hour until it is below 5 °C."
+            ? `Take the first reading once the first birds go in. Then every hour until it is at ${FRIDGE_LIMIT_C} °C or below.`
             : fridge.phase === "cooling"
               ? `Cooling: ${formatCelsius(fridge.latest!.temperatureC)} at ${formatTime(fridge.latest!.readAt)}. Next reading ${overdue ? "overdue since" : "due by"} ${formatTime(fridge.nextDueAt!)}.`
               : fridge.alertIds.length
-                ? `Fridge has risen to ${FRIDGE_LIMIT_C} °C or above after cooling (${fridge.alertIds.length} ${fridge.alertIds.length === 1 ? "reading" : "readings"}). Latest ${formatCelsius(fridge.latest!.temperatureC)} at ${formatTime(fridge.latest!.readAt)}.`
-                : `Below 5 °C since ${formatTime(fridge.belowLimitAt!)}. Keep checking for any rise. Latest ${formatCelsius(fridge.latest!.temperatureC)} at ${formatTime(fridge.latest!.readAt)}.`}
+                ? `Fridge has risen above ${FRIDGE_LIMIT_C} °C after cooling (${fridge.alertIds.length} ${fridge.alertIds.length === 1 ? "reading" : "readings"}). Latest ${formatCelsius(fridge.latest!.temperatureC)} at ${formatTime(fridge.latest!.readAt)}.`
+                : `At ${FRIDGE_LIMIT_C} °C or below since ${formatTime(fridge.belowLimitAt!)}. Keep checking for any rise. Latest ${formatCelsius(fridge.latest!.temperatureC)} at ${formatTime(fridge.latest!.readAt)}.`}
         </p>
         {editable ? (
           <form onSubmit={addReading} className="grid gap-3 sm:grid-cols-[1fr_2fr_auto] sm:items-end" noValidate>
