@@ -120,7 +120,7 @@ export default async function SlaughterReportPrintPage({ params, searchParams }:
             rows={[
               ...(source.ownBirds ? [] : [["Producer", `${source.producerName}, ${source.producerPhone}. ${source.address}`], ["Vet", source.vetPractice ?? ""]]),
               ["Medicines", source.medicines ? `${source.medicines}. Withdrawal ended ${formatDate(source.withdrawalEnded!)}` : "None"],
-              ["Salmonella test", `${{ negative: "Negative", positive: "Positive", not_tested: "Not tested" }[source.salmonella]}${source.salmonellaTestedOn ? `, ${formatDate(source.salmonellaTestedOn)}` : ""}`],
+              ...(source.ownBirds ? [] : [["Salmonella test", `${{ negative: "Negative", positive: "Positive", not_tested: "Not tested" }[source.salmonella]}${source.salmonellaTestedOn ? `, ${formatDate(source.salmonellaTestedOn)}` : ""}`]]),
               ["Disease or high deaths", source.healthNotes ?? "None"],
             ]}
           />
@@ -146,13 +146,13 @@ export default async function SlaughterReportPrintPage({ params, searchParams }:
         {r.prechill.racks.length ? (
           <Table head={["Rack", "Birds", "Into pre-chill", "Into the chiller", "By"]} right={[1]} rows={r.prechill.racks.map((x) => [`Rack ${x.rack}`, x.birds, dayTime(x.firstAt), dayTime(x.chilledAt), x.who])} />
         ) : null}
-        <p className="my-2">The pre-chill room is monitored only. The chiller must reach {FRIDGE_LIMIT_C} °C or below and stay there. A bird is probed if it goes back above.</p>
+        <p className="my-2">The scald tank must be 52 to 54 °C. The pre-chill room is monitored only. The chiller must reach {FRIDGE_LIMIT_C} °C or below and stay there. A bird is probed if it goes back above.</p>
         {r.temperatures.length ? (
           <Table head={["Time", "Where", "Temperature", "By"]} right={[2]} rows={r.temperatures.map((t) => [dayTime(t.at), t.where === "Bird" ? "Bird, probed" : t.where, `${formatCelsius(t.temperatureC)}${t.over ? " *" : ""}`, t.who])} />
         ) : (
           <p>No temperatures were recorded.</p>
         )}
-        {r.temperatures.some((t) => t.over) ? <p className="mt-1">* Above {FRIDGE_LIMIT_C} °C in the chiller after it had cooled, or on the van. See sections 4 and 5.</p> : null}
+        {r.temperatures.some((t) => t.over) ? <p className="mt-1">* Scald tank out of range, or above {FRIDGE_LIMIT_C} °C in the chiller after it had cooled, or on the van. See sections 4 and 5.</p> : null}
       </section>
 
       <section className="break-inside-avoid">

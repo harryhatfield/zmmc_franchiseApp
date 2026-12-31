@@ -36,8 +36,8 @@ export type KnifeRecord = {
   ok: boolean;
 };
 
-/** One person's knife changes against their birds: every 5 birds, and after every whole or part reject. */
-export function knifeRecord(birds: readonly { at: Date; rejected: boolean }[], changes: readonly Date[]): KnifeRecord {
+/** Knife changes against birds. At evisceration: every 5 birds, and after every whole or part reject. The slaughter-man: every 50. */
+export function knifeRecord(birds: readonly { at: Date; rejected: boolean }[], changes: readonly Date[], every: number = KNIFE_EVERY): KnifeRecord {
   const steps = [...birds.map((b) => ({ at: b.at.getTime(), bird: b })), ...changes.map((c) => ({ at: c.getTime(), bird: null }))].sort((a, b) => a.at - b.at);
   let run = 0;
   let longestRun = 0;
@@ -54,7 +54,7 @@ export function knifeRecord(birds: readonly { at: Date; rejected: boolean }[], c
     longestRun = Math.max(longestRun, run);
     afterReject = bird.rejected;
   }
-  return { birds: birds.length, changes: changes.length, longestRun, missedAfterReject, ok: longestRun <= KNIFE_EVERY && missedAfterReject === 0 };
+  return { birds: birds.length, changes: changes.length, longestRun, missedAfterReject, ok: longestRun <= every && missedAfterReject === 0 };
 }
 
 const TICK_MINUTES = [5, 15, 30, 60, 120, 240, 360, 720, 1440];

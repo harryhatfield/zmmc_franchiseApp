@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomInt } from "node:crypto";
-import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, max, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, max, ne, notInArray, sql } from "drizzle-orm";
 import type { Db } from "@/db/connect";
 import {
   batches,
@@ -14,6 +14,7 @@ import {
   knifeChanges,
   rackedBirds,
   roomReadings,
+  scaldChecks,
   seasons,
   slaughterBirds,
   slaughterChecks,
@@ -34,12 +35,13 @@ import {
   REJECT_REASONS,
   type Station,
   STATIONS,
+  STUNNER_CHECKS,
+  CUT_KNIFE_CAUSES,
   checkSource,
   currentRack,
   fciChecks,
   outcomeOf,
   processed,
-  stunnerChecks,
   wasteClass,
 } from "@/lib/assist";
 import { addDays, todayInLondon } from "@/lib/dates";
@@ -218,7 +220,7 @@ async function afterTheCones(db: Db, dayId: string): Promise<Pick<DayState, "evi
     db
       .select({ personId: knifeChanges.personId, at: max(knifeChanges.changedAt) })
       .from(knifeChanges)
-      .where(and(eq(knifeChanges.slaughterDayId, dayId), eq(knifeChanges.isCurrent, true)))
+      .where(and(eq(knifeChanges.slaughterDayId, dayId), eq(knifeChanges.isCurrent, true), notInArray(knifeChanges.cause, [...CUT_KNIFE_CAUSES])))
       .groupBy(knifeChanges.personId),
     dayRacks(db, dayId),
     db
@@ -293,6 +295,18 @@ async function dayState(db: Db, day: DayRow): Promise<DayState> {
   const taken = new Set(birds.map((b) => b.coneFillId));
   const stunner = checks.find((c) => c.kind !== "fci");
   const fci = checks.find((c) => c.kind === "fci");
+  const [[cut], [scald]] = await Promise.all([
+    db
+      .select({ at: max(knifeChanges.changedAt) })
+      .from(knifeChanges)
+      .where(and(eq(knifeChanges.slaughterDayId, day.id), eq(knifeChanges.isCurrent, true), inArray(knifeChanges.cause, [...CUT_KNIFE_CAUSES]))),
+    db
+      .select({ temperatureC: scaldChecks.temperatureC, at: scaldChecks.checkedAt })
+      .from(scaldChecks)
+      .where(and(eq(scaldChecks.slaughterDayId, day.id), eq(scaldChecks.isCurrent, true)))
+      .orderBy(desc(scaldChecks.checkedAt))
+      .limit(1),
+  ]);
   return {
     id: day.id,
     date: day.date,
@@ -312,6 +326,8 @@ async function dayState(db: Db, day: DayRow): Promise<DayState> {
         const fill = fillById.get(b.coneFillId!)!;
         return { id: b.id, fillId: fill.id, cone: fill.cone, startedAt: iso(fill.startedAt), fit: b.fit };
       }),
+    cutKnife: { since: fills.filter((f) => !cut.at || f.startedAt > cut.at).length, changedAt: cut.at ? iso(cut.at) : null },
+    scald: scald ? { ...scald, at: iso(scald.at) } : null,
     ...after,
     closedAt: day.closedAt ? iso(day.closedAt) : null,
   };
@@ -508,8 +524,8 @@ function eventTime(at: string): Date {
   return d;
 }
 
-function temperature(value: number): number {
-  if (!Number.isFinite(value) || value < -30 || value > 60) throw new ValidationError("Check the temperature.");
+function temperature(value: number, low = -30, high = 60): number {
+  if (!Number.isFinite(value) || value < low || value > high) throw new ValidationError("Check the temperature.");
   return Math.round(value * 10) / 10;
 }
 
@@ -542,7 +558,7 @@ async function saveTap(db: Db, device: Device, day: DayRow, e: Exclude<AssistEve
     case "stunner":
       await db
         .insert(slaughterChecks)
-        .values({ ...base, kind: e.ok ? "stunner_ok" : "stunner_fault", unit: e.unit, checkedAt: at, confirmed: e.ok ? stunnerChecks(e.unit) : null })
+        .values({ ...base, kind: e.ok ? "stunner_ok" : "stunner_fault", unit: e.unit, checkedAt: at, confirmed: e.ok ? STUNNER_CHECKS : null })
         .onConflictDoNothing({ target: slaughterChecks.id });
       return;
 
@@ -651,6 +667,11 @@ async function saveTap(db: Db, device: Device, day: DayRow, e: Exclude<AssistEve
 
     case "room_temp":
       await db.insert(roomReadings).values({ ...base, readAt: at, temperatureC: temperature(e.temperatureC) }).onConflictDoNothing({ target: roomReadings.id });
+      return;
+
+    case "scald_temp":
+      await started();
+      await db.insert(scaldChecks).values({ ...base, checkedAt: at, temperatureC: temperature(e.temperatureC, 0, 100) }).onConflictDoNothing({ target: scaldChecks.id });
       return;
 
     case "probe":
@@ -818,6 +839,12 @@ export async function getAssistRecords(db: Db, actor: Actor, day: DayRow) {
     .leftJoin(slaughterPeople, eq(slaughterPeople.id, roomReadings.personId))
     .where(and(eq(roomReadings.slaughterDayId, day.id), eq(roomReadings.isCurrent, true)))
     .orderBy(asc(roomReadings.readAt));
+  const scald = await db
+    .select({ id: scaldChecks.id, at: scaldChecks.checkedAt, temperatureC: scaldChecks.temperatureC, person: slaughterPeople.name })
+    .from(scaldChecks)
+    .leftJoin(slaughterPeople, eq(slaughterPeople.id, scaldChecks.personId))
+    .where(and(eq(scaldChecks.slaughterDayId, day.id), eq(scaldChecks.isCurrent, true)))
+    .orderBy(asc(scaldChecks.checkedAt));
   const probes = await db
     .select({ id: birdProbes.id, at: birdProbes.probedAt, temperatureC: birdProbes.temperatureC, person: slaughterPeople.name })
     .from(birdProbes)
@@ -825,5 +852,5 @@ export async function getAssistRecords(db: Db, actor: Actor, day: DayRow) {
     .where(and(eq(birdProbes.slaughterDayId, day.id), eq(birdProbes.isCurrent, true)))
     .orderBy(asc(birdProbes.probedAt));
   const [closer] = day.closedPersonId ? await db.select({ name: slaughterPeople.name }).from(slaughterPeople).where(eq(slaughterPeople.id, day.closedPersonId)) : [];
-  return { work, knives, racks: await dayRacks(db, day.id), room, probes, closedBy: closer?.name ?? null, checks, sources, shortestBleed: bleed.shortest, class2: bleed.class2, class3: bleed.class3, finishedBy: finisher?.name ?? null };
+  return { work, knives, racks: await dayRacks(db, day.id), room, scald, probes, closedBy: closer?.name ?? null, checks, sources, shortestBleed: bleed.shortest, class2: bleed.class2, class3: bleed.class3, finishedBy: finisher?.name ?? null };
 }

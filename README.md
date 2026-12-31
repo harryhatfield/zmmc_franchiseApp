@@ -105,6 +105,10 @@ resend changes nothing. `src/server/data/assist.ts` holds the rules: no bird bef
 FCI, 90 seconds of bleeding, one bird per cone, one exit per bird. `public/assist-sw.js` keeps the page on the
 iPad so it opens without a signal.
 
+The slaughter-man's page also counts birds on the knife (changed every 50, or after a contaminated bird) and asks
+for the scald tank to be probed at the start and every 30 minutes. Neither covers the cone timers or blocks a bird.
+There is no back-up stunner: slaughter waits until the stunner is checked and working.
+
 Three stations share the day: slaughter, evisceration (birds and knife changes counted per person) and the clean
 room (racks, pre-chill and chiller readings, closing the day). A rack going into the chiller is an ordinary
 `chill_entries` row with a rack number, and a chiller reading an ordinary `fridge_readings` row, so the Slaughter

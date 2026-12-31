@@ -211,7 +211,7 @@ export const evisceratedBirds = pgTable(
   ],
 );
 
-/** Food safety record: someone at evisceration changed their knife, and why. */
+/** Food safety record: someone at evisceration, or the slaughter-man, changed their knife, and why. The cause says which. */
 export const knifeChanges = pgTable(
   "knife_changes",
   {
@@ -221,7 +221,7 @@ export const knifeChanges = pgTable(
       .notNull()
       .references(() => slaughterDays.id),
     changedAt: timestamp("changed_at", { withTimezone: true }).notNull(),
-    cause: text("cause").$type<"five_birds" | "reject" | "early">().notNull(),
+    cause: text("cause").$type<"five_birds" | "reject" | "early" | "fifty_birds" | "contaminated">().notNull(),
     personId: uuid("person_id")
       .notNull()
       .references(() => slaughterPeople.id),
@@ -232,7 +232,7 @@ export const knifeChanges = pgTable(
   },
   (t) => [
     index("knife_changes_day_idx").on(t.slaughterDayId, t.changedAt),
-    check("knife_changes_cause", sql`${t.cause} in ('five_birds', 'reject', 'early')`),
+    check("knife_changes_cause", sql`${t.cause} in ('five_birds', 'reject', 'early', 'fifty_birds', 'contaminated')`),
     correctionComplete("knife_changes_correction_complete", t),
   ],
 );
@@ -282,6 +282,30 @@ export const roomReadings = pgTable(
     index("room_readings_day_idx").on(t.slaughterDayId, t.readAt),
     check("room_readings_range", sql`${t.temperatureC} between -30 and 60`),
     correctionComplete("room_readings_correction_complete", t),
+  ],
+);
+
+/** Food safety record: the scald tank's water, taken with a probe at the start and every 30 minutes. */
+export const scaldChecks = pgTable(
+  "scald_checks",
+  {
+    id: uuid("id").primaryKey(),
+    farmId: farmId(),
+    slaughterDayId: uuid("slaughter_day_id")
+      .notNull()
+      .references(() => slaughterDays.id),
+    checkedAt: timestamp("checked_at", { withTimezone: true }).notNull(),
+    temperatureC: numeric("temperature_c", { precision: 4, scale: 1, mode: "number" }).notNull(),
+    personId: uuid("person_id").references(() => slaughterPeople.id),
+    deviceId: uuid("device_id").references(() => farmDevices.id),
+    ...correction(),
+    createdAt: createdAt(),
+    createdBy: createdBy(),
+  },
+  (t) => [
+    index("scald_checks_day_idx").on(t.slaughterDayId, t.checkedAt),
+    check("scald_checks_range", sql`${t.temperatureC} between 0 and 100`),
+    correctionComplete("scald_checks_correction_complete", t),
   ],
 );
 

@@ -86,7 +86,7 @@ export function OtherBirds({ assist, onBack, onDone }: { assist: Assist; onBack:
   };
   const approved = farm.fsaApprovalNumber !== null;
   const checked = checkSource(toSource(form), todayInLondon());
-  const unanswered = !answered.meds ? "Answer: medicines" : !answered.health ? "Answer: disease or deaths" : !answered.salmonella ? "Answer: salmonella test" : null;
+  const unanswered = !answered.meds ? "Answer: medicines" : !answered.health ? "Answer: disease or deaths" : !form.ownBirds && !answered.salmonella ? "Answer: salmonella test" : null;
   const wrong = "error" in checked && STEP_FIELDS[step].includes(checked.field) ? checked.error : null;
   const last = step === STEPS.length - 1;
   // Birds still in withdrawal must show straight away, before the questions below are answered.
@@ -173,10 +173,10 @@ export function OtherBirds({ assist, onBack, onDone }: { assist: Assist; onBack:
             <Line title="Disease, or more deaths than usual" choice={<Choices id="health" options={NONE_SOME} value={!answered.health ? null : form.healthNotes === null ? "none" : "some"} onChange={(v) => answer("health", "healthNotes", v === "none" ? null : (form.healthNotes ?? ""))} />}>
               {form.healthNotes !== null ? <Input label="What was seen" value={form.healthNotes} onChange={set("healthNotes")} /> : null}
             </Line>
-            <Line title="Salmonella test" choice={<Choices id="salmonella" options={SALMONELLA} value={answered.salmonella ? form.salmonella : null} onChange={(v) => answer("salmonella", "salmonella", v)} />}>
+            {form.ownBirds ? null : <Line title="Salmonella test" choice={<Choices id="salmonella" options={SALMONELLA} value={answered.salmonella ? form.salmonella : null} onChange={(v) => answer("salmonella", "salmonella", v)} />}>
               <span />
               {answered.salmonella && form.salmonella !== "not_tested" ? <Input label="Test date" type="date" value={form.salmonellaTestedOn ?? ""} onChange={(v) => set("salmonellaTestedOn")(v || null)} /> : null}
-            </Line>
+            </Line>}
             {needsVet(form) ? (
               <p role="alert" className="rounded-xl bg-[#a33a32] px-6 py-4 text-xl font-bold text-white">
                 Show the FCI to the vet before slaughter. You will be asked to confirm they agreed.

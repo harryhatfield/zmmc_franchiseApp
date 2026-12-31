@@ -12,6 +12,11 @@ describe("knife changes", () => {
   it("finds a sixth bird on one knife", () => {
     expect(knifeRecord(birds([1, 2, 3, 4, 5, 6]), [at(7)])).toMatchObject({ longestRun: 6, ok: false });
   });
+  it("allows the slaughter-man 50 birds", () => {
+    const many = (n: number) => birds(Array.from({ length: n }, (_, i) => i));
+    expect(knifeRecord(many(50), [], 50).ok).toBe(true);
+    expect(knifeRecord(many(51), [], 50)).toMatchObject({ longestRun: 51, ok: false });
+  });
   it("finds a bird done after a reject before the knife was changed", () => {
     expect(knifeRecord(birds([1, 2, 3], [1]), [at(4)])).toMatchObject({ missedAfterReject: 1, longestRun: 3, ok: false });
   });

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { type AssistEvent, type BirdSource, type DayState, applyEvents, birdsToGo, checkSource, chillerNow, clock, coneView, currentRack, fciChecks, gutter, howLong, knifeDue, mortalityPercent, processed, roomDueAt, wasteClass } from "./assist";
+import { type AssistEvent, type BirdSource, type DayState, applyEvents, birdsToGo, checkSource, chillerNow, clock, coneView, currentRack, fciChecks, gutter, howLong, knifeDue, mortalityPercent, processed, roomDueAt, scaldDueAt, wasteClass } from "./assist";
 
 const start = Date.parse("2027-04-13T08:00:00Z");
 const at = (seconds: number) => new Date(start + seconds * 1000).toISOString();
-const empty: DayState = { id: "d", date: "2027-04-13", finishedAt: null, batch: null, stunner: null, fci: { birdsReceived: 250, deadOnArrival: 2, at: at(-60) }, startedAt: null, cones: [], passed: 0, rejected: 0, recentOut: [], evisceration: [], recentDone: [], racks: [], recentRacked: [], room: null, chiller: [], probe: null, closedAt: null };
+const empty: DayState = { id: "d", date: "2027-04-13", finishedAt: null, batch: null, stunner: null, fci: { birdsReceived: 250, deadOnArrival: 2, at: at(-60) }, startedAt: null, cones: [], passed: 0, rejected: 0, recentOut: [], cutKnife: { since: 0, changedAt: null }, scald: null, evisceration: [], recentDone: [], racks: [], recentRacked: [], room: null, chiller: [], probe: null, closedAt: null };
 const fill = (id: string, cone: number, s: number): AssistEvent => ({ type: "fill", id, cone, at: at(s), personId: "p" });
 const out = (id: string, fillId: string, s: number, reject: { reason: "bruising"; vet: boolean } | null = null): AssistEvent => ({ type: "out", id, fillId, at: at(s), personId: "p", reject });
 
@@ -64,6 +64,10 @@ describe("FCI typed in for other birds", () => {
       expect(check({ [field]: "", ownBirds: true })).toHaveProperty("source");
     }
   });
+  it("asks for a salmonella test for another farm's birds only", () => {
+    expect(check({ salmonellaTestedOn: null })).toMatchObject({ field: "salmonellaTestedOn" });
+    expect(check({ ownBirds: true, salmonella: "positive" })).toMatchObject({ source: { salmonella: "not_tested", salmonellaTestedOn: null } });
+  });
   it("refuses birds still in a withdrawal period", () => {
     expect(check({ medicines: "Amoxicillin", withdrawalEnded: "2027-04-14" })).toMatchObject({ error: expect.stringMatching(/do not slaughter/) });
     expect(check({ medicines: "Amoxicillin", withdrawalEnded: "2027-04-13" })).toHaveProperty("source");
@@ -73,6 +77,26 @@ describe("FCI typed in for other birds", () => {
     expect(fciChecks(ok)[2]).toMatch(/No signs/);
     expect(fciChecks({ ...ok, healthNotes: "Lame birds" })[2]).toMatch(/vet/);
     expect(fciChecks({ ...ok, salmonella: "positive" })[2]).toMatch(/vet/);
+  });
+});
+
+describe("the slaughter-man's knife and the scald tank", () => {
+  const knife = (s: number): AssistEvent => ({ type: "knife", id: `k${s}`, at: at(s), personId: "p", cause: "contaminated" });
+  const scald = (temperatureC: number, s: number): AssistEvent => ({ type: "scald_temp", id: `t${s}`, temperatureC, at: at(s), personId: "p" });
+  it("counts birds cut since the last change, and undo only takes off a bird cut since", () => {
+    const day = applyEvents(empty, [fill("a", 1, 0), fill("b", 2, 5), knife(6), fill("c", 3, 9)]);
+    expect(day.cutKnife).toEqual({ since: 1, changedAt: at(6) });
+    expect(day.evisceration).toEqual([]);
+    const undo = (targetId: string): AssistEvent => ({ type: "undo", id: "u", at: at(10), personId: "p", target: "fill", targetId });
+    expect(applyEvents(day, [undo("c")]).cutKnife.since).toBe(0);
+    expect(applyEvents(day, [undo("b")]).cutKnife.since).toBe(1);
+  });
+  it("wants the scald tank probed at the start, every 30 minutes, and again at once if it is out", () => {
+    expect(scaldDueAt({ ...empty, fci: null })).toBeNull();
+    expect(scaldDueAt(empty)).toBe(start - 60_000);
+    for (const ok of [52, 54]) expect(scaldDueAt(applyEvents(empty, [scald(ok, 10)]))).toBe(start + 1_810_000);
+    for (const bad of [51.9, 54.1]) expect(scaldDueAt(applyEvents(empty, [scald(bad, 10)]))).toBe(start + 10_000);
+    expect(scaldDueAt({ ...empty, finishedAt: at(5) })).toBeNull();
   });
 });
 
@@ -120,11 +144,11 @@ describe("clean room", () => {
     const back = applyEvents(day, [{ type: "undo", id: "u", at: at(12), personId: "p", target: "rack_in", targetId: "r" }]);
     expect(currentRack(back)).toMatchObject({ rack: 1, birds: 2, firstAt: at(0) });
   });
-  it("wants the pre-chill room read every 15 minutes while a rack fills", () => {
+  it("wants the pre-chill room read every 30 minutes while a rack fills", () => {
     expect(roomDueAt(empty)).toBeNull();
     const day = applyEvents(empty, [on("a", 1, 60)]);
     expect(roomDueAt(day)).toBe(start + 60_000);
-    expect(roomDueAt(applyEvents(day, [temp("room_temp", 12.4, 100)]))).toBe(start + 1_000_000);
+    expect(roomDueAt(applyEvents(day, [temp("room_temp", 12.4, 100)]))).toBe(start + 1_900_000);
     expect(roomDueAt(applyEvents(day, [into("r", 1, 1, 200)]))).toBeNull();
   });
   it("wants the chiller read hourly down to 4 °C, then a bird probed if it rises", () => {

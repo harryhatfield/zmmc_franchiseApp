@@ -3,19 +3,26 @@
 import { type ReactNode, useEffect, useState } from "react";
 import {
   CONES,
+  CUT_KNIFE_EVERY,
   type DayState,
   SALMONELLA,
-  type StunnerUnit,
+  SCALD_HIGH_C,
+  SCALD_LOW_C,
+  SCALD_MINUTES,
+  STUNNER_CHECKS,
   birdsToGo,
   clock,
   coneView,
   fciChecks,
   mortalityPercent,
-  stunnerChecks,
+  scaldDueAt,
+  scaldOk,
 } from "@/lib/assist";
 import { daysBetween, todayInLondon } from "@/lib/dates";
 import { formatDate, formatTime } from "@/lib/format";
+import { formatCelsius } from "@/lib/slaughter";
 import { BLUE, CheckRow, Tap, gold, outline, solid, useSettle } from "./parts";
+import { EnterTemperature } from "./CleanRoom";
 import { RejectSheet } from "./RejectSheet";
 import type { Assist } from "./useAssist";
 
@@ -26,36 +33,28 @@ const waitButton = "border-2 border-dashed border-muted bg-transparent !font-sem
 
 export function Stunner({ assist, onDone }: { assist: Assist; onDone: () => void }) {
   const last = assist.day!.stunner;
-  const [unit, setUnit] = useState<StunnerUnit>(last && !last.ok ? last.unit : "main");
   const [fault, setFault] = useState(Boolean(last && !last.ok));
-  const [ticks, setTicks] = useState([false, false, false, false]);
-  useSettle(`stunner ${unit} ${fault}`);
+  const [ticks, setTicks] = useState(STUNNER_CHECKS.map(() => false));
+  useSettle(`stunner ${fault}`);
   const started = Boolean(assist.day!.startedAt);
-  const again = (next: StunnerUnit) => {
-    setUnit(next);
-    setFault(false);
-    setTicks([false, false, false, false]);
-  };
   if (fault) {
     return (
       <main className="flex flex-1 flex-col gap-6 px-6 pt-10 pb-6">
         <div role="alert" className="flex flex-1 flex-col justify-center gap-5 rounded-2xl bg-[#a33a32] px-14 text-white">
           <h1 className="font-serif text-[76px] leading-none font-bold">{started ? "Stop: do not stun another bird" : "Do not start slaughter"}</h1>
-          <p className="text-[28px] leading-snug">
-            {unit === "main" ? "Switch the stunner off and put it to one side. Check the back-up before you go on." : "Neither stunner is working. Wait until one is fixed and checked."}
-          </p>
+          <p className="text-[28px] leading-snug">Slaughter waits until the stunner is working and checked. Neck dislocation is only for a bird the stunner has failed on, not a way to carry on.</p>
           <p className="text-xl">The fault is saved with the time and your name.{started ? " Birds already in the cones can still come out: tap Back to the cones." : ""}</p>
         </div>
-        <div className="grid grid-cols-2 gap-5">
-          <Tap id="stunner-again" onTap={() => again(unit)} className={`min-h-[132px] text-[28px] ${outline}`}>
-            Fixed: check it again
-          </Tap>
-          {unit === "main" ? (
-            <Tap id="stunner-swap" onTap={() => again("backup")} className={`min-h-[132px] text-[28px] ${gold}`}>
-              Check the back-up stunner
-            </Tap>
-          ) : null}
-        </div>
+        <Tap
+          id="stunner-again"
+          onTap={() => {
+            setFault(false);
+            setTicks(STUNNER_CHECKS.map(() => false));
+          }}
+          className={`min-h-[132px] text-[28px] ${gold}`}
+        >
+          Fixed: check it again
+        </Tap>
       </main>
     );
   }
@@ -64,10 +63,10 @@ export function Stunner({ assist, onDone }: { assist: Assist; onDone: () => void
     <main className="grid flex-1 grid-cols-[minmax(0,1fr)_350px] gap-6 p-6">
       <section className="flex flex-col gap-4">
         <div>
-          <h1 className="font-serif text-[44px] leading-none font-bold">{unit === "main" ? "Stunner check" : "Back-up stunner check"}</h1>
+          <h1 className="font-serif text-[44px] leading-none font-bold">Stunner check</h1>
           <p className="mt-2 text-[19px]">{started ? "" : "Do this before the first bird. "}Tick each one as you check it.</p>
         </div>
-        {stunnerChecks(unit).map((label, i) => (
+        {STUNNER_CHECKS.map((label, i) => (
           <CheckRow key={label} id={`stunner-${i}`} label={label} on={ticks[i]} onTap={() => setTicks((t) => t.map((v, j) => (j === i ? !v : v)))} />
         ))}
       </section>
@@ -75,13 +74,13 @@ export function Stunner({ assist, onDone }: { assist: Assist; onDone: () => void
         <div className="flex flex-col gap-1.5 rounded-[14px] bg-cream p-6">
           <h2 className="text-xl font-bold">Lowest current for chickens</h2>
           <span className="text-[68px] leading-[1.1] font-bold">240 mA</span>
-          <span className="text-[17px] text-muted">For each bird, stunned on the head.</span>
+          <span className="text-[17px] text-muted">Stun each bird once, on the head, in the cone. Watch the light, then check with an eye tap: no blink.</span>
         </div>
         <Tap
           id="stunner-ok"
           disabled={!ready}
           onTap={() => {
-            assist.record({ type: "stunner", unit, ok: true });
+            assist.record({ type: "stunner", unit: "main", ok: true });
             onDone();
           }}
           className={`flex-1 px-6 leading-tight ${ready ? `text-[32px] ${gold}` : `text-2xl ${waitButton}`}`}
@@ -91,7 +90,7 @@ export function Stunner({ assist, onDone }: { assist: Assist; onDone: () => void
         <Tap
           id="stunner-fault"
           onTap={() => {
-            assist.record({ type: "stunner", unit, ok: false });
+            assist.record({ type: "stunner", unit: "main", ok: false });
             setFault(true);
           }}
           className={`min-h-[92px] text-[22px] ${outline}`}
@@ -160,7 +159,7 @@ export function Fci({ assist, onDone, onStunner, onBatch }: { assist: Assist; on
   const birds = Number(received) || 0;
   const dead = Number(doa) || 0;
   const { cph, name } = source ? { cph: source.cph, name: source.farmName } : assist.state!.farm;
-  const problem = birds < 1 ? "Enter the birds received" : dead > birds ? "More dead than received: check the numbers" : !ticks.every(Boolean) ? `Tick all three FCI checks to ${day.startedAt ? "save" : "start"}` : null;
+  const problem = birds < 1 ? "Enter the birds received" : dead > birds ? "More dead than received: check the numbers" : !ticks.every(Boolean) ? `Tick all four FCI checks to ${day.startedAt ? "save" : "start"}` : null;
   return (
     <main className="grid min-h-0 flex-1 grid-cols-[350px_minmax(0,1fr)] gap-6 px-6 py-5">
       <section className="flex flex-col gap-3 rounded-[14px] bg-cream p-5">
@@ -177,9 +176,11 @@ export function Fci({ assist, onDone, onStunner, onBatch }: { assist: Assist; on
           {source ? (
             <>
               <Row label="Medicines">{source.withdrawalEnded ? `Ended ${formatDate(source.withdrawalEnded)}` : "None"}</Row>
-              <Row label="Salmonella" warn={source.salmonella === "positive"}>
-                {SALMONELLA.find((s) => s.value === source.salmonella)!.label}
-              </Row>
+              {source.ownBirds ? null : (
+                <Row label="Salmonella" warn={source.salmonella === "positive"}>
+                  {SALMONELLA.find((s) => s.value === source.salmonella)!.label}
+                </Row>
+              )}
               {source.healthNotes ? (
                 <Row label="Health" warn>
                   <span className="line-clamp-1">{source.healthNotes}</span>
@@ -223,9 +224,11 @@ export function Fci({ assist, onDone, onStunner, onBatch }: { assist: Assist; on
         </div>
         <section className="flex flex-col gap-3 rounded-[14px] border border-teal/15 bg-white p-5">
           <h2 className="text-xl font-bold">Confirm the FCI</h2>
-          {checks.map((label, i) => (
-            <CheckRow key={label} id={`fci-${i}`} size="small" label={label} on={ticks[i]} onTap={() => setTicks((t) => t.map((v, j) => (j === i ? !v : v)))} />
-          ))}
+          <div className="grid grid-cols-2 gap-3">
+            {checks.map((label, i) => (
+              <CheckRow key={label} id={`fci-${i}`} size="small" label={label} on={ticks[i]} onTap={() => setTicks((t) => t.map((v, j) => (j === i ? !v : v)))} />
+            ))}
+          </div>
         </section>
         <Tap
           id="fci-save"
@@ -299,11 +302,54 @@ const Stat = ({ label, value }: { label: string; value: ReactNode }) => (
   </div>
 );
 
+/** The slaughter-man's knife and the scald tank. In view beside the timers: neither ever covers a bird that is bleeding. */
+function Reminders({ day, now, assist, onScald }: { day: DayState; now: number; assist: Assist; onScald: () => void }) {
+  const { since, changedAt } = day.cutKnife;
+  const knifeNow = since >= CUT_KNIFE_EVERY;
+  const due = scaldDueAt(day);
+  const scaldNow = due !== null && due <= now;
+  const bad = day.scald && !scaldOk(day.scald.temperatureC) ? (day.scald.temperatureC > SCALD_HIGH_C ? "too hot" : "too cool") : null;
+  const box = "flex min-w-0 items-center justify-between gap-4 rounded-2xl border-2 px-5 py-3";
+  return (
+    <div className="grid flex-none grid-cols-2 gap-3.5 px-6 pb-4">
+      <section aria-label="Your knife" className={`${box} ${knifeNow ? "border-teal bg-gold" : "border-teal/20 bg-white"}`}>
+        <div role={knifeNow ? "alert" : undefined}>
+          <h2 className="text-[22px] leading-tight font-bold">{knifeNow ? `Change knife: ${since} birds` : `Your knife: ${since} of ${CUT_KNIFE_EVERY} birds`}</h2>
+          <p className="mt-0.5 text-base">{knifeNow ? "Put the used one in the steriliser." : changedAt ? `Changed ${formatTime(changedAt)}` : "Change at once if contaminated"}</p>
+        </div>
+        <Tap id="cut-knife" onTap={() => assist.record({ type: "knife", cause: knifeNow ? "fifty_birds" : "contaminated" })} className={`min-h-[76px] flex-none px-5 text-[18px] leading-tight ${knifeNow ? solid : outline}`}>
+          {knifeNow ? (
+            "Knife changed"
+          ) : (
+            <>
+              Dirty, dropped or
+              <br />
+              blunt: changed
+            </>
+          )}
+        </Tap>
+      </section>
+      <section aria-label="Scald tank" className={`${box} ${bad ? "border-[#a33a32] bg-[#a33a32] text-white" : scaldNow ? "border-teal bg-gold" : "border-teal/20 bg-white"}`}>
+        <div role={bad || scaldNow ? "alert" : undefined}>
+          <h2 className="text-[22px] leading-tight font-bold">{bad ? `Scald ${formatCelsius(day.scald!.temperatureC)}: ${bad}` : scaldNow ? "Probe the scald tank now" : `Scald tank ${day.scald ? formatCelsius(day.scald.temperatureC) : ""}`}</h2>
+          <p className="mt-0.5 text-base">
+            {bad ? `Put it right before the next dip: ${SCALD_LOW_C} to ${SCALD_HIGH_C} °C` : scaldNow || due === null ? `${SCALD_LOW_C} to ${SCALD_HIGH_C} °C, at the start and every ${SCALD_MINUTES} minutes` : `Checked ${formatTime(day.scald!.at)}, next at ${formatTime(new Date(due))}`}
+          </p>
+        </div>
+        <Tap id="enter-scald" onTap={onScald} className={`min-h-[76px] flex-none px-5 text-[18px] ${bad ? gold : scaldNow ? solid : outline}`}>
+          {bad ? "Check again" : "Enter temp"}
+        </Tap>
+      </section>
+    </div>
+  );
+}
+
 export function Cones({ assist, onFinish }: { assist: Assist; onFinish: () => void }) {
   const day = assist.day!;
   const [now, setNow] = useState(() => assist.now());
   const [rejecting, setRejecting] = useState<string | null>(null);
-  useSettle(`cones ${rejecting ?? ""}`);
+  const [scalding, setScalding] = useState(false);
+  useSettle(`cones ${rejecting ?? ""} ${scalding}`);
   const clockNow = assist.now;
   useEffect(() => {
     const timer = setInterval(() => setNow(clockNow()), 250);
@@ -318,6 +364,7 @@ export function Cones({ assist, onFinish }: { assist: Assist; onFinish: () => vo
           <Cone key={i} n={i + 1} day={day} now={Math.max(now, 0)} assist={assist} onReject={setRejecting} />
         ))}
       </main>
+      <Reminders day={day} now={now} assist={assist} onScald={() => setScalding(true)} />
       <footer className="flex flex-none items-center justify-between bg-cream px-6 py-3.5">
         <Stat label={toGo < 0 ? "Over the count" : "Still to go"} value={Math.abs(toGo)} />
         <Stat label="In cones" value={day.cones.length} />
@@ -333,6 +380,7 @@ export function Cones({ assist, onFinish }: { assist: Assist; onFinish: () => vo
           </Tap>
         </div>
       </footer>
+      {scalding ? <EnterTemperature assist={assist} taking="scald_temp" onClose={() => setScalding(false)} /> : null}
       {reject ? (
         <RejectSheet
           key={reject.fillId}

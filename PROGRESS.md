@@ -204,10 +204,14 @@ Tests: 61 Vitest tests (every section 6 rule, scoping, constraints, env), 6 Play
   - Another farm's birds only at an FSA approved site. A ZMMC admin enters the approval number at Admin > Farms > the farm.
 - [x] **Stage 2: evisceration and clean room** (Harry, 24/12/2026; Vitest: 357 tests in total; four-iPad walkthrough in Chrome). Migration `0018_evisceration_and_racks`.
   - Evisceration, an iPad each: birds, part and whole rejects, knife change every 5 birds and after any reject.
-  - Clean room: birds onto racks (alert at 150), pre-chill room every 15 minutes, rack into the chiller, chiller readings, a bird probe if it goes back above 4 °C, close the day.
+  - Clean room: birds onto racks (alert at 150), pre-chill room every 30 minutes (15 until 31/12/2026), rack into the chiller, chiller readings, a bird probe if it goes back above 4 °C, close the day.
   - Includes the 4 °C fridge alert from pull request 33.
 - [x] **Inspector's report** (Harry, 24/12/2026; Vitest: 365 tests in total; checked on a practice day of 250 birds). No migration.
   - Every bird accounted for, checks, temperatures, problems and corrections, and the full log. Exports as a PDF, with or without the full log.
+- [x] **Method statement corrections** (Harry, 31/12/2026; Vitest: 379 tests in total; browser walkthrough). Migration `0020_scald_and_slaughter_knife`.
+  - Pre-chill room read every 30 minutes. Scald tank probed at the start and every 30 minutes, 52 to 54 °C.
+  - Slaughter-man changes knife every 50 birds or after a contaminated bird. Evisceration stays at 5 and after any reject.
+  - Stunner check uses the light and dials, and the back-up is neck dislocation. The FCI asks for Campylobacter and water results; salmonella is asked for another farm's birds only.
 - [ ] **Packing records:** pages drawn, waiting for Harry to look at them. Then trace a pack on the report.
 - [x] **Van delivery** (Harry, 24/12/2026; Vitest: 374 tests in total; phone walkthrough in Chrome, part of it with no signal). Migration `0019_van_delivery`.
   - Load, stops with directions, hand over with the van's temperature and the customer's name, receipt. Warm birds are held; undelivered orders go back to the farm.

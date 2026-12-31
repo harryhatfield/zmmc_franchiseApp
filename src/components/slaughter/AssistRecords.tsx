@@ -1,5 +1,5 @@
 import { cardClass } from "@/components/ui";
-import { SALMONELLA } from "@/lib/assist";
+import { KNIFE_CAUSE_TEXT, SALMONELLA, isCutKnife, scaldOk } from "@/lib/assist";
 import { formatDate, formatTime } from "@/lib/format";
 import { UNFIT_REASON_LABELS, formatCelsius } from "@/lib/slaughter";
 import type { getAssistRecords } from "@/server/data";
@@ -31,7 +31,7 @@ function sourceRows(s: Source): [string, string][] {
     ["Breed and age", `${s.breed}, ${s.ageWeeks} weeks`],
     ["Birds set", s.birdsSet === null ? "Not given" : String(s.birdsSet)],
     ["Medicines", s.medicines ? `${s.medicines}. Withdrawal ended ${formatDate(s.withdrawalEnded!)}` : "None"],
-    ["Salmonella test", `${SALMONELLA.find((x) => x.value === s.salmonella)!.label}${s.salmonellaTestedOn ? `, ${formatDate(s.salmonellaTestedOn)}` : ""}`],
+    ...(s.ownBirds ? [] : ([["Salmonella test", `${SALMONELLA.find((x) => x.value === s.salmonella)!.label}${s.salmonellaTestedOn ? `, ${formatDate(s.salmonellaTestedOn)}` : ""}`]] as [string, string][])),
     ["Disease or high deaths", s.healthNotes ?? "None"],
   ];
 }
@@ -39,6 +39,7 @@ function sourceRows(s: Source): [string, string][] {
 /** What the slaughter-man recorded on the iPad: checks, shortest bleed, and where rejects went. */
 export function AssistRecords({ records, finishNote, closed }: { records: Records; finishNote: string | null; closed: { at: Date; note: string | null } | null }) {
   if (!records.checks.length && !records.sources.length) return null;
+  const cutKnives = records.knives.filter((k) => isCutKnife(k.cause));
   return (
     <section aria-labelledby="assist-records" className={cardClass}>
       <h2 id="assist-records" className="mb-3 font-serif text-2xl font-semibold text-teal">
@@ -68,6 +69,12 @@ export function AssistRecords({ records, finishNote, closed }: { records: Record
           </li>
         ))}
         {records.shortestBleed !== null ? <li>Shortest bleed: {records.shortestBleed} seconds. The least allowed is 90.</li> : null}
+        {cutKnives.length ? <li>Slaughter knife changed: {cutKnives.map((k) => `${k.times} ${KNIFE_CAUSE_TEXT[k.cause]}`).join(", ")}.</li> : null}
+        {records.scald.map((s) => (
+          <li key={s.id}>
+            {formatTime(s.at)}: scald tank {formatCelsius(s.temperatureC)}{scaldOk(s.temperatureC) ? "" : ", out of range"}. <span className="text-muted">{s.person}</span>
+          </li>
+        ))}
         {records.class2 + records.class3 > 0 ? (
           <li>
             Rejected at the cones: {records.class2} class 2, {records.class3} class 3.
@@ -91,11 +98,11 @@ export function AssistRecords({ records, finishNote, closed }: { records: Record
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-const CAUSES = { five_birds: "after 5 birds", reject: "after a reject", early: "early" } as const;
 
 /** Evisceration and the clean room: birds and knife changes for each person, rejects, racks and temperatures. */
 function AfterTheCones({ records }: { records: Records }) {
-  const { work, knives, racks, room, probes } = records;
+  const { work, racks, room, probes } = records;
+  const knives = records.knives.filter((k) => !isCutKnife(k.cause));
   if (!work.length && !racks.length && !room.length) return null;
   const people = [...new Set([...work.map((w) => w.person), ...knives.map((k) => k.person)])];
   const rejects = work.filter((w) => w.outcome !== "complete");
@@ -112,7 +119,7 @@ function AfterTheCones({ records }: { records: Records }) {
               return (
                 <li key={person}>
                   {person}: {plural(mine.filter((w) => w.outcome !== "rejected").length, "bird")} done. Knife changes:{" "}
-                  {changes.length ? changes.map((k) => `${k.times} ${CAUSES[k.cause]}`).join(", ") : "none"}.
+                  {changes.length ? changes.map((k) => `${k.times} ${KNIFE_CAUSE_TEXT[k.cause]}`).join(", ") : "none"}.
                 </li>
               );
             })}

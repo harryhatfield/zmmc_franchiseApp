@@ -240,6 +240,24 @@ describe("a slaughter day on the iPads", () => {
     await expect(getSlaughterReport(db, ownerB, dayId)).rejects.toThrow();
   });
 
+  it("counts the slaughter-man's knife apart from evisceration, and reports the scald tank", async () => {
+    const [a, b] = [1, 2].map((cone) => ev("fill", 380, { cone }));
+    const early = await send(dayId, [ev("scald_temp", 395, { temperatureC: 53 })]);
+    expect(early.problems[0].error).toMatch(/FCI/);
+    const taps = [a, ev("knife", 375, { cause: "contaminated" }), { ...b, at: new Date(Date.parse(b.at) + 10_000).toISOString() }, ev("scald_temp", 370, { temperatureC: 55.2 }), ev("scald_temp", 300, { temperatureC: 53.1 })];
+    await send(dayId, [...checks(), ...taps]);
+    expect((await send(dayId, taps)).problems).toEqual([]);
+    expect((await send(dayId, [ev("scald_temp", 290, { temperatureC: 101 })])).problems[0].error).toMatch(/temperature/);
+    expect(await dayNow()).toMatchObject({ cutKnife: { since: 1 }, scald: { temperatureC: 53.1 }, evisceration: [] });
+    const r = await getSlaughterReport(db, owner, dayId);
+    expect(r.checks.find((c) => c.check === "Slaughter knife")).toMatchObject({ ok: true, result: "1 in 2 birds: 0 after 50 birds, 1 sooner" });
+    expect(r.checks.some((c) => c.check.startsWith("Knife changes"))).toBe(false);
+    expect(r.checks.find((c) => c.check === "Scald tank")).toMatchObject({ ok: false, result: expect.stringMatching(/^53\.1 to 55\.2 °C, 2 checks/) });
+    expect(r.issues.map((i) => `${i.what} | ${i.done}`)).toContainEqual(expect.stringMatching(/^Scald tank at 55\.2 °C\. Tom \| Back to 53\.1 °C/));
+    const [day] = await db.select().from(slaughterDays).where(eq(slaughterDays.id, dayId));
+    expect(await getAssistRecords(db, owner, day)).toMatchObject({ scald: [{ temperatureC: 55.2 }, { temperatureC: 53.1 }], knives: [{ person: "Tom", cause: "contaminated", times: 1 }] });
+  });
+
   it("undo keeps the first entry, with who and why", async () => {
     const fill = ev("fill", 200, { cone: 1 });
     const out = ev("out", 100, { fillId: fill.id, reject: null });
@@ -414,7 +432,7 @@ describe("a slaughter day on the iPads", () => {
       const fill = ev("fill", 200, { cone: 1 });
       await send(dayId, [ev("fci", 300, { birdsReceived: 1, deadOnArrival: 0 }), fill, ev("out", 100, { fillId: fill.id, reject: null })]);
       const fci = (await db.select().from(slaughterChecks).where(eq(slaughterChecks.slaughterDayId, dayId))).find((c) => c.kind === "fci" && c.isCurrent);
-      expect(fci).toMatchObject({ birdsSet: 300, confirmed: [expect.stringMatching(/signed by the producer/), expect.any(String), expect.stringMatching(/vet/)] });
+      expect(fci).toMatchObject({ birdsSet: 300, confirmed: [expect.stringMatching(/signed by the producer/), expect.any(String), expect.stringMatching(/vet/), expect.stringMatching(/Campylobacter and water/)] });
       await expect(start({ batchRef: "House 3" })).rejects.toThrow(/has started/);
       await finishAssistDay(db, ipad, { slaughterDayId: dayId, personId: tom });
       const [day] = await db.select().from(slaughterDays).where(eq(slaughterDays.id, dayId));

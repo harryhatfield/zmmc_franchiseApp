@@ -11,7 +11,7 @@ export type Problem = { id: string; error: string; at: string };
 
 const SEND = "zmmc-assist-send";
 // The state key changes when the shape of the day does, so an old copy is never read as a new one.
-const KEYS = { state: "zmmc-assist-state-2", queue: "zmmc-assist-queue", me: "zmmc-assist-me", offset: "zmmc-assist-offset", undo: "zmmc-assist-undo", problems: "zmmc-assist-problems" } as const;
+const KEYS = { state: "zmmc-assist-state-3", queue: "zmmc-assist-queue", me: "zmmc-assist-me", offset: "zmmc-assist-offset", undo: "zmmc-assist-undo", problems: "zmmc-assist-problems" } as const;
 const POLL_MS = 3000;
 const TIMEOUT_MS = 12_000;
 

@@ -16,13 +16,14 @@ import {
   products,
   rackedBirds,
   roomReadings,
+  scaldChecks,
   slaughterBirds,
   slaughterChecks,
   slaughterPeople,
   slaughterSources,
   users,
 } from "@/db/schema";
-import { BLEED_SECONDS, KNIFE_EVERY } from "@/lib/assist";
+import { BLEED_SECONDS, CUT_KNIFE_EVERY, KNIFE_CAUSE_TEXT, KNIFE_EVERY, SCALD_HIGH_C, SCALD_LOW_C, SCALD_MINUTES, isCutKnife, scaldOk } from "@/lib/assist";
 import { formatDate, formatDateWithDay, formatPercent, formatTime } from "@/lib/format";
 import { BREED_LABELS } from "@/lib/flock";
 import { FRIDGE_LIMIT_C, UNFIT_REASON_LABELS, type UnfitReason, formatCelsius, formatMinutes, fridgeStatus } from "@/lib/slaughter";
@@ -52,13 +53,13 @@ async function rows<T extends Recorded>(db: Db, table: T, dayId: string) {
 
 export type ReportCheck = { check: string; must: string; result: string; at: Date | null; by: string; ok: boolean };
 export type ReportIssue = { at: Date; what: string; done: string };
-export type ReportReading = { id: string; at: Date; where: "Pre-chill room" | "Chiller" | "Bird" | "Van" | "Bird on the van"; temperatureC: number; who: string; over: boolean };
+export type ReportReading = { id: string; at: Date; where: "Scald tank" | "Pre-chill room" | "Chiller" | "Bird" | "Van" | "Bird on the van"; temperatureC: number; who: string; over: boolean };
 
 const dayTime = (d: Date) => `${formatDateWithDay(d).slice(0, 3)} ${formatTime(d)}`;
+const names = (list: { who: string }[]) => [...new Set(list.map((x) => x.who))].join(", ");
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const reasonText = (reason: UnfitReason | null) => (reason ? UNFIT_REASON_LABELS[reason].toLowerCase() : "no reason given");
 const classText = (c: number | null, vet: boolean | null) => (c === null ? "class not recorded" : `class ${c}${vet ? " on the vet's instruction" : ""}${c === 2 ? ", slashed and stained blue" : ""}`);
-const KNIFE_WHY = { five_birds: `after ${KNIFE_EVERY} birds`, reject: "after a reject", early: "early" } as const;
 
 /**
  * Everything recorded about a slaughter day, from the FCI to packing, for the report an FSA inspector
@@ -68,7 +69,7 @@ const KNIFE_WHY = { five_birds: `after ${KNIFE_EVERY} birds`, reject: "after a r
 export async function getSlaughterReport(db: Db, actor: Actor, dayId: string, farmId?: string) {
   const { day, season, batch } = await getSlaughterDay(db, actor, dayId, farmId);
   const [farm] = await db.select({ name: farms.name, cph: farms.cph, fsaApprovalNumber: farms.fsaApprovalNumber }).from(farms).where(eq(farms.id, day.farmId));
-  const [checks, sources, fills, birds, gutted, knives, racked, room, chills, readings, probes] = await Promise.all([
+  const [checks, sources, fills, birds, gutted, allKnives, racked, room, chills, readings, probes, scalds] = await Promise.all([
     rows(db, slaughterChecks, day.id),
     rows(db, slaughterSources, day.id),
     rows(db, coneFills, day.id),
@@ -80,7 +81,10 @@ export async function getSlaughterReport(db: Db, actor: Actor, dayId: string, fa
     rows(db, chillEntries, day.id),
     rows(db, fridgeReadings, day.id),
     rows(db, birdProbes, day.id),
+    rows(db, scaldChecks, day.id),
   ]);
+  const knives = allKnives.filter((k) => !isCutKnife(k.row.cause));
+  const cutKnives = allKnives.filter((k) => isCutKnife(k.row.cause));
   const people = new Map((await db.select({ id: slaughterPeople.id, name: slaughterPeople.name }).from(slaughterPeople).where(eq(slaughterPeople.farmId, day.farmId))).map((p) => [p.id, p.name]));
   const packing = await packedFrom(db, day.id);
   const van = await vanRecords(db, packing.map((p) => p.id));
@@ -122,7 +126,9 @@ export async function getSlaughterReport(db: Db, actor: Actor, dayId: string, fa
     const { outcome, parts, unfitReason, wasteClass, vetInstructed } = g.row;
     add("Evisceration", g, g.row.doneAt, outcome === "complete" ? "Bird done" : `${outcome === "partial" ? `Part rejected (${parts?.join(", ")})` : "Whole bird rejected"}: ${reasonText(unfitReason)}, ${classText(wasteClass, vetInstructed)}`);
   }
-  for (const k of knives) add("Evisceration", k, k.row.changedAt, `Knife changed ${KNIFE_WHY[k.row.cause]}`);
+  for (const k of allKnives) add(isCutKnife(k.row.cause) ? "Slaughter" : "Evisceration", k, k.row.changedAt, `Knife changed ${KNIFE_CAUSE_TEXT[k.row.cause]}`);
+  for (const s of scalds)
+    add("Slaughter", s, s.row.checkedAt, `Scald tank probed${scaldOk(s.row.temperatureC) ? "" : `. Not ${SCALD_LOW_C} to ${SCALD_HIGH_C} °C`}`, { temperature: `Scald ${formatCelsius(s.row.temperatureC)}`, problem: !scaldOk(s.row.temperatureC) });
   for (const r of racked) add("Pre-chill", r, r.row.rackedAt, `Bird onto rack ${r.row.rack}`);
   for (const r of room) add("Pre-chill", r, r.row.readAt, "Room read", { temperature: `Room ${formatCelsius(r.row.temperatureC)}` });
   for (const c of chills) add("Chiller", c, c.row.chilledAt, c.row.rack === null ? `${plural(c.row.birds, "bird")} into the chiller` : `Rack ${c.row.rack} into the chiller, ${plural(c.row.birds, "bird")}`);
@@ -186,6 +192,13 @@ export async function getSlaughterReport(db: Db, actor: Actor, dayId: string, fa
     const shortest = bleeds.reduce((a, x) => (x.seconds < a.seconds ? x : a));
     check("Shortest bleed", `${BLEED_SECONDS} seconds or more`, `${shortest.seconds} seconds`, shortest.b.row.bledOutAt, shortest.b.who, shortest.seconds >= BLEED_SECONDS);
   } else missing("Shortest bleed", `${BLEED_SECONDS} seconds or more`);
+  const cuts = byTime(live(cutKnives), (k) => k.row.changedAt);
+  const cutKnife = knifeRecord(live(fills).map((f) => ({ at: f.row.startedAt, rejected: false })), cuts.map((k) => k.row.changedAt), CUT_KNIFE_EVERY);
+  const cutter = names([...live(fills), ...cuts]);
+  if (cutKnife.birds) {
+    const early = cuts.filter((k) => k.row.cause === "contaminated").length;
+    check("Slaughter knife", `Every ${CUT_KNIFE_EVERY} birds, and after a contaminated bird`, `${cutKnife.changes} in ${plural(cutKnife.birds, "bird")}: ${cutKnife.changes - early} after ${CUT_KNIFE_EVERY} birds${early ? `, ${early} sooner` : ""}`, cuts.at(-1)?.row.changedAt ?? null, cutter, cutKnife.ok);
+  }
   const knifeRecords = [...new Set([...live(gutted), ...live(knives)].map((x) => x.who))].sort().map((who) => {
     const mine = live(knives).filter((k) => k.row && k.who === who);
     const record = knifeRecord(live(gutted).filter((g) => g.who === who).map((g) => ({ at: g.row.doneAt, rejected: g.row.outcome !== "complete" })), mine.map((k) => k.row.changedAt));
@@ -193,12 +206,19 @@ export async function getSlaughterReport(db: Db, actor: Actor, dayId: string, fa
   });
   for (const k of knifeRecords)
     check(`Knife changes, ${k.who}`, `Every ${KNIFE_EVERY} birds and after a reject`, `${k.changes} in ${plural(k.birds, "bird")}: ${k.after.fiveBirds} after ${KNIFE_EVERY} birds, ${k.after.reject} after a reject${k.after.early ? `, ${k.after.early} early` : ""}`, k.last, k.who, k.ok);
+  const scaldNow = byTime(live(scalds), (s) => s.row.checkedAt);
   const roomNow = byTime(live(room), (r) => r.row.readAt);
   const range = (list: { row: { temperatureC: number } }[]) => {
     const all = list.map((x) => x.row.temperatureC);
     const [low, high] = [Math.min(...all), Math.max(...all)];
     return low === high ? formatCelsius(low) : `${low.toFixed(1)} to ${formatCelsius(high)}`;
   };
+  const scaldMust = `${SCALD_LOW_C} to ${SCALD_HIGH_C} °C, at the start and every ${SCALD_MINUTES} minutes`;
+  if (scaldNow.length) {
+    // The time between checks is shown, not judged: slaughter stops for breaks.
+    const gap = Math.max(0, ...scaldNow.slice(1).map((s, i) => Math.round((s.row.checkedAt.getTime() - scaldNow[i].row.checkedAt.getTime()) / 60_000)));
+    check("Scald tank", scaldMust, `${range(scaldNow)}, ${plural(scaldNow.length, "check")}${gap ? `, at most ${formatMinutes(gap)} apart` : ""}`, scaldNow.at(-1)!.row.checkedAt, scaldNow.at(-1)!.who, scaldNow.every((s) => scaldOk(s.row.temperatureC)));
+  } else missing("Scald tank", scaldMust);
   if (roomNow.length) check("Pre-chill room", "Monitored only", range(roomNow), roomNow.at(-1)!.row.readAt, roomNow.at(-1)!.who);
   const racks = byTime(live(chills).filter((c) => c.row.rack !== null), (c) => c.row.chilledAt).map((c) => {
     const on = byTime(live(racked).filter((r) => r.row.rack === c.row.rack), (r) => r.row.rackedAt);
@@ -243,6 +263,11 @@ export async function getSlaughterReport(db: Db, actor: Actor, dayId: string, fa
     const done = [r.row.note, probe && `Bird probed at ${formatCelsius(probe.row.temperatureC)}, ${dayTime(probe.row.probedAt)}`, back && `Chiller back to ${formatCelsius(back.row.temperatureC)} by ${dayTime(back.row.readAt)}`].filter(Boolean);
     issues.push({ at: r.row.readAt, what: `Chiller at ${formatCelsius(r.row.temperatureC)} after it had cooled. ${r.who}`, done: done.length ? `${done.join(". ")}.` : "Nothing recorded after it" });
   }
+  for (const s of scaldNow.filter((x) => !scaldOk(x.row.temperatureC))) {
+    const next = scaldNow.find((x) => x.row.checkedAt > s.row.checkedAt && scaldOk(x.row.temperatureC));
+    issues.push({ at: s.row.checkedAt, what: `Scald tank at ${formatCelsius(s.row.temperatureC)}. ${s.who}`, done: next ? `Back to ${formatCelsius(next.row.temperatureC)} by ${dayTime(next.row.checkedAt)}` : "No check in range recorded after it" });
+  }
+  if (cutKnife.birds && !cutKnife.ok) issues.push({ at: cuts.at(-1)?.row.changedAt ?? currentBirds.at(-1)?.row.slaughteredAt ?? day.createdAt, what: `Slaughter knife not changed on time. ${cutter}`, done: cuts.length ? `Up to ${cutKnife.longestRun} birds on one knife` : `No knife change recorded in ${plural(cutKnife.birds, "bird")}` });
   for (const k of knifeRecords.filter((x) => !x.ok))
     issues.push({ at: k.last ?? currentBirds.at(-1)?.row.slaughteredAt ?? day.createdAt, what: `Knife not changed on time. ${k.who}`, done: [k.longestRun > KNIFE_EVERY ? `Up to ${k.longestRun} birds on one knife` : "", k.missedAfterReject ? `${plural(k.missedAfterReject, "bird")} done after a reject before the knife was changed` : ""].filter(Boolean).join(". ") });
   for (const l of van.loads.filter((x) => !onVan(x.row.id).length)) {
@@ -270,6 +295,7 @@ export async function getSlaughterReport(db: Db, actor: Actor, dayId: string, fa
 
   const temperatures: ReportReading[] = byTime(
     [
+      ...scaldNow.map((s) => ({ id: s.row.id, at: s.row.checkedAt, where: "Scald tank" as const, temperatureC: s.row.temperatureC, who: s.who, over: !scaldOk(s.row.temperatureC) })),
       ...roomNow.map((r) => ({ id: r.row.id, at: r.row.readAt, where: "Pre-chill room" as const, temperatureC: r.row.temperatureC, who: r.who, over: false })),
       ...chiller.map((r) => ({ id: r.row.id, at: r.row.readAt, where: "Chiller" as const, temperatureC: r.row.temperatureC, who: r.who, over: alerts.has(r.row.id) })),
       ...birdProbesNow.map((p) => ({ id: p.row.id, at: p.row.probedAt, where: "Bird" as const, temperatureC: p.row.temperatureC, who: p.who, over: p.row.temperatureC > FRIDGE_LIMIT_C })),
@@ -280,7 +306,6 @@ export async function getSlaughterReport(db: Db, actor: Actor, dayId: string, fa
     (r) => r.at,
   );
 
-  const names = (list: { who: string }[]) => [...new Set(list.map((x) => x.who))].join(", ");
   return {
     day,
     seasonName: season.name,

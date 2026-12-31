@@ -1,19 +1,20 @@
 "use client";
 
 import { type ReactNode, useEffect, useState } from "react";
-import { RACK_BIRDS, chillerNow, currentRack, howLong, processed, roomDueAt, tooWarm } from "@/lib/assist";
+import { RACK_BIRDS, ROOM_READING_MINUTES, SCALD_HIGH_C, SCALD_LOW_C, chillerNow, currentRack, howLong, processed, roomDueAt, tooWarm } from "@/lib/assist";
 import { formatTime } from "@/lib/format";
 import { FRIDGE_LIMIT_C, formatCelsius } from "@/lib/slaughter";
 import { Tap, gold, outline, solid, useSettle } from "./parts";
 import type { Assist } from "./useAssist";
 
-type Taking = "room_temp" | "chiller_temp" | "probe";
+type Taking = "room_temp" | "chiller_temp" | "probe" | "scald_temp";
 type Open = null | "move" | "close" | { taking: Taking; from: null | "move" };
 
 const TITLES: Record<Taking, { title: string; sub: string; start: number }> = {
   room_temp: { title: "Pre-chill room temperature", sub: "Read the monitor in the room and match the number.", start: 12 },
   chiller_temp: { title: "Chiller temperature", sub: "Read the chiller's monitor and match the number.", start: 4 },
   probe: { title: "Probe a bird", sub: "Put a clean probe in the thickest part of a breast, and wait for the number to settle.", start: 4 },
+  scald_temp: { title: "Scald tank temperature", sub: `Stir the water and probe it. It must be ${SCALD_LOW_C} to ${SCALD_HIGH_C} °C.`, start: 53 },
 };
 
 export function CleanRoom({ assist }: { assist: Assist }) {
@@ -141,7 +142,7 @@ export function CleanRoom({ assist }: { assist: Assist }) {
               <div className="text-[17px] font-bold">{roomOver ? "Room reading due now" : "Pre-chill room temperature"}</div>
               <div className={`mt-1.5 leading-none font-bold ${day.room ? "text-[44px]" : "text-[26px]"}`}>{day.room ? formatCelsius(day.room.temperatureC) : "No reading yet"}</div>
               <div className="mt-1.5 text-base">
-                {day.room ? `Entered ${formatTime(day.room.at)}` : "Every 15 minutes while a rack fills"}
+                {day.room ? `Entered ${formatTime(day.room.at)}` : `Every ${ROOM_READING_MINUTES} minutes while a rack fills`}
                 {day.room && roomDue !== null && !roomOver ? `, next at ${formatTime(new Date(roomDue))}` : ""}
               </div>
             </div>
@@ -277,14 +278,14 @@ function MoveRack({ assist, now, extra, onExtra, onTemp, onClose }: { assist: As
   );
 }
 
-function EnterTemperature({ assist, taking, onClose }: { assist: Assist; taking: Taking; onClose: () => void }) {
+export function EnterTemperature({ assist, taking, onClose }: { assist: Assist; taking: Taking; onClose: () => void }) {
   const day = assist.day!;
   const { title, sub, start } = TITLES[taking];
   const chiller = chillerNow(day).latest;
-  const last = taking === "room_temp" ? day.room : taking === "chiller_temp" && chiller ? { temperatureC: chiller.temperatureC, at: chiller.readAt } : null;
+  const last = taking === "room_temp" ? day.room : taking === "scald_temp" ? day.scald : taking === "chiller_temp" && chiller ? { temperatureC: chiller.temperatureC, at: chiller.readAt } : null;
   const [text, setText] = useState(last ? last.temperatureC.toFixed(1) : "");
   const value = /^-?\d{1,2}(\.\d)?$/.test(text) ? Number(text) : null;
-  const ok = value !== null && value >= -30 && value <= 60;
+  const ok = value !== null && (taking === "scald_temp" ? value >= 0 && value <= 100 : value >= -30 && value <= 60);
   return (
     <Sheet title={title} sub={sub} onClose={onClose}>
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-7 rounded-2xl bg-cream">

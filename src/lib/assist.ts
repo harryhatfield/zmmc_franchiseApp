@@ -19,11 +19,30 @@ export type Station = (typeof STATIONS)[number];
 export const KNIFE_EVERY = 5;
 /** A full cooling rack. Staff can go past it, or send a rack part full. */
 export const RACK_BIRDS = 150;
-export const ROOM_READING_MINUTES = 15;
+/** Harry, 31/12/2026. */
+export const ROOM_READING_MINUTES = 30;
+/** The slaughter-man changes knife after this many birds, and at once after a contaminated bird (Harry, 31/12/2026). */
+export const CUT_KNIFE_EVERY = 50;
+/** The scald tank is probed at the start and then this often. Outside these limits it is put right before the next dip. */
+export const SCALD_MINUTES = 30;
+export const SCALD_LOW_C = 52;
+export const SCALD_HIGH_C = 54;
 
 export const PARTS = ["Wing", "Leg", "Breast", "Skin", "Giblets", "Other"] as const;
 export type Part = (typeof PARTS)[number];
-export type KnifeCause = "five_birds" | "reject" | "early";
+/** Knife changes at evisceration, and by the slaughter-man at the cones. The cause says which. */
+export type GutKnifeCause = "five_birds" | "reject" | "early";
+export type CutKnifeCause = "fifty_birds" | "contaminated";
+export type KnifeCause = GutKnifeCause | CutKnifeCause;
+export const CUT_KNIFE_CAUSES = ["fifty_birds", "contaminated"] as const satisfies readonly CutKnifeCause[];
+export const isCutKnife = (cause: KnifeCause): cause is CutKnifeCause => cause === "fifty_birds" || cause === "contaminated";
+export const KNIFE_CAUSE_TEXT: Record<KnifeCause, string> = {
+  five_birds: `after ${KNIFE_EVERY} birds`,
+  reject: "after a reject",
+  early: "early",
+  fifty_birds: `after ${CUT_KNIFE_EVERY} birds`,
+  contaminated: "after a contaminated bird, or dropped or blunt",
+};
 
 /** Reasons a bird can be rejected for at the cones, and at evisceration. Dead on arrival is counted in the FCI instead. */
 export const REJECT_REASONS = [
@@ -41,15 +60,14 @@ export function wasteClass(reason: RejectReason, vetInstructed: boolean): 2 | 3 
   return reason === "abscess_infection" || vetInstructed ? 2 : 3;
 }
 
+/** "backup" is only on records from before 31/12/2026. The back-up is now neck dislocation, and slaughter waits for the stunner. */
 export type StunnerUnit = "main" | "backup";
-export function stunnerChecks(unit: StunnerUnit): string[] {
-  return [
-    "Clean and dry, with no damage to the cable or electrodes",
-    "Switches on, and shows the volts, current and time",
-    "Current is 240 mA or more",
-    unit === "main" ? "Back-up stunner is close by and working" : "Another back-up is close by and working",
-  ];
-}
+export const STUNNER_CHECKS = [
+  "Clean and dry, with no damage to the cable or electrodes",
+  "The light in the hand held stunner comes on",
+  "Dials are at the set time, and the current is 240 mA or more",
+  "Back-up is ready: neck dislocation, by someone certified for it",
+];
 
 export const SALMONELLA = [
   { value: "negative", label: "Negative" },
@@ -80,7 +98,7 @@ export type BirdSource = {
 };
 
 /** Does the FCI say something the FSA vet has to see before slaughter? */
-export const needsVet = (source: Pick<BirdSource, "salmonella" | "healthNotes">) => source.salmonella === "positive" || source.healthNotes !== null;
+export const needsVet = (source: Pick<BirdSource, "ownBirds" | "salmonella" | "healthNotes">) => (!source.ownBirds && source.salmonella === "positive") || source.healthNotes !== null;
 
 /** What the slaughter-man ticks. */
 export function fciChecks(source: BirdSource | null): string[] {
@@ -88,6 +106,7 @@ export function fciChecks(source: BirdSource | null): string[] {
     source && !source.ownBirds ? "Details match the FCI signed by the producer" : "Farm, CPH and bird numbers are correct",
     "Medicine withdrawal periods are finished",
     source && needsVet(source) ? "A vet has seen the FCI and agreed to slaughter" : "No signs of disease in the flock",
+    "Latest Campylobacter and water test results checked",
   ];
 }
 
@@ -108,7 +127,9 @@ export function checkSource(input: BirdSource, today: string): { source: BirdSou
     breed: text(input.breed, 60) ?? "",
     medicines: input.medicines === null ? null : (text(input.medicines, 500) ?? ""),
     withdrawalEnded: input.medicines === null ? null : input.withdrawalEnded,
-    salmonellaTestedOn: input.salmonella === "not_tested" ? null : input.salmonellaTestedOn,
+    // Asked for another farm's birds only: our own flocks do not meet the criteria for it (Harry, 31/12/2026).
+    salmonella: input.ownBirds ? "not_tested" : input.salmonella,
+    salmonellaTestedOn: input.ownBirds || input.salmonella === "not_tested" ? null : input.salmonellaTestedOn,
     healthNotes: input.healthNotes === null ? null : (text(input.healthNotes, 500) ?? ""),
   };
   const bad = (field: keyof BirdSource, error: string) => ({ field, error });
@@ -150,6 +171,7 @@ export type AssistEvent = Base &
     | { type: "room_temp"; temperatureC: number }
     | { type: "chiller_temp"; temperatureC: number }
     | { type: "probe"; temperatureC: number }
+    | { type: "scald_temp"; temperatureC: number }
     | { type: "undo"; target: UndoTarget; targetId: string }
   );
 
@@ -198,6 +220,10 @@ export type DayState = {
   rejected: number;
   /** Recent birds taken out of a cone, so an undo can put one back. */
   recentOut: { id: string; fillId: string; cone: number; startedAt: string; fit: boolean }[];
+  /** The slaughter-man's knife: birds cut since it was last changed. */
+  cutKnife: { since: number; changedAt: string | null };
+  /** The latest probe of the scald tank. */
+  scald: { temperatureC: number; at: string } | null;
   evisceration: Gutter[];
   recentDone: { id: string; personId: string; at: string; outcome: Outcome }[];
   racks: Rack[];
@@ -245,7 +271,7 @@ export function applyEvents(day: DayState, events: readonly AssistEvent[]): DayS
         return { ...d, fci: { birdsReceived: e.birdsReceived, deadOnArrival: e.deadOnArrival, at: e.at } };
       case "fill":
         if (d.cones.some((c) => c.fillId === e.id)) return d;
-        return { ...d, startedAt: d.startedAt ?? e.at, cones: [...d.cones, { fillId: e.id, cone: e.cone, startedAt: e.at }] };
+        return { ...d, startedAt: d.startedAt ?? e.at, cutKnife: { ...d.cutKnife, since: d.cutKnife.since + 1 }, cones: [...d.cones, { fillId: e.id, cone: e.cone, startedAt: e.at }] };
       case "out": {
         const fill = d.cones.find((c) => c.fillId === e.fillId);
         if (!fill) return d;
@@ -263,6 +289,7 @@ export function applyEvents(day: DayState, events: readonly AssistEvent[]): DayS
         return { ...countBird(d, e.personId, outcome, 1, true), recentDone: [{ id: e.id, personId: e.personId, at: e.at, outcome }, ...d.recentDone] };
       }
       case "knife":
+        if (isCutKnife(e.cause)) return { ...d, cutKnife: { since: 0, changedAt: e.at } };
         return withGutter(d, e.personId, () => ({ since: 0, rejectsSince: 0, changedAt: e.at }));
       case "racked": {
         if (d.recentRacked.some((x) => x.id === e.id)) return d;
@@ -272,6 +299,8 @@ export function applyEvents(day: DayState, events: readonly AssistEvent[]): DayS
         return withRack(d, e.rack, (r) => ({ chilled: r.chilled ?? { id: e.id, at: e.at, birds: e.birds } }));
       case "room_temp":
         return { ...d, room: { temperatureC: e.temperatureC, at: e.at } };
+      case "scald_temp":
+        return { ...d, scald: { temperatureC: e.temperatureC, at: e.at } };
       case "chiller_temp":
         if (d.chiller.some((x) => x.id === e.id)) return d;
         return { ...d, chiller: [...d.chiller, { id: e.id, readAt: e.at, temperatureC: e.temperatureC }] };
@@ -290,7 +319,12 @@ export function applyEvents(day: DayState, events: readonly AssistEvent[]): DayS
           return { ...withRack(d, bird.rack, (r) => ({ birds: r.birds - 1, firstAt: r.birds > 1 ? r.firstAt : null })), recentRacked: d.recentRacked.filter((x) => x !== bird) };
         }
         if (e.target === "rack_in") return { ...d, racks: d.racks.map((r) => (r.chilled?.id === e.targetId ? { ...r, chilled: null } : r)) };
-        if (e.target === "fill") return { ...d, cones: d.cones.filter((c) => c.fillId !== e.targetId) };
+        if (e.target === "fill") {
+          const fill = d.cones.find((c) => c.fillId === e.targetId);
+          if (!fill) return d;
+          const { since, changedAt } = d.cutKnife;
+          return { ...d, cones: d.cones.filter((c) => c !== fill), cutKnife: { changedAt, since: !changedAt || fill.startedAt > changedAt ? since - 1 : since } };
+        }
         const out = d.recentOut.find((o) => o.id === e.targetId);
         if (!out) return d;
         return {
@@ -313,7 +347,7 @@ export function birdsToGo(day: DayState): number | null {
 const sum = (list: readonly number[]) => list.reduce((a, b) => a + b, 0);
 
 /** Does this person have to change their knife before the next bird? */
-export function knifeDue(g: Gutter): Exclude<KnifeCause, "early"> | null {
+export function knifeDue(g: Gutter): Exclude<GutKnifeCause, "early"> | null {
   return g.rejectsSince > 0 ? "reject" : g.since >= KNIFE_EVERY ? "five_birds" : null;
 }
 
@@ -344,6 +378,15 @@ export function roomDueAt(day: DayState): number | null {
   if (!firstAt) return null;
   const last = day.room ? new Date(day.room.at).getTime() + ROOM_READING_MINUTES * 60_000 : 0;
   return Math.max(last, new Date(firstAt).getTime());
+}
+
+export const scaldOk = (temperatureC: number) => temperatureC >= SCALD_LOW_C && temperatureC <= SCALD_HIGH_C;
+
+/** When the scald tank is next due to be probed, from the FCI until slaughter finishes. Out of its limits, it is due again straight away. */
+export function scaldDueAt(day: Pick<DayState, "fci" | "finishedAt" | "scald">): number | null {
+  if (!day.fci || day.finishedAt) return null;
+  if (!day.scald) return new Date(day.fci.at).getTime();
+  return new Date(day.scald.at).getTime() + (scaldOk(day.scald.temperatureC) ? SCALD_MINUTES * 60_000 : 0);
 }
 
 /** The chiller: when it is next due to be read, and whether its last reading means a bird must be probed. */

@@ -19,10 +19,10 @@ const event = z.discriminatedUnion("type", [
     reject: z.object({ reason, vet: z.boolean() }).nullable(),
   }),
   z.object({ ...base, type: z.literal("done"), reject: z.object({ parts: z.array(z.enum(PARTS)).max(PARTS.length).nullable(), reason, vet: z.boolean() }).nullable() }),
-  z.object({ ...base, type: z.literal("knife"), cause: z.enum(["five_birds", "reject", "early"]) }),
+  z.object({ ...base, type: z.literal("knife"), cause: z.enum(["five_birds", "reject", "early", "fifty_birds", "contaminated"]) }),
   z.object({ ...base, type: z.literal("racked"), rack: z.number().int() }),
   z.object({ ...base, type: z.literal("rack_in"), rack: z.number().int(), birds: z.number().int() }),
-  z.object({ ...base, type: z.literal(["room_temp", "chiller_temp", "probe"]), temperatureC: z.number() }),
+  z.object({ ...base, type: z.literal(["room_temp", "chiller_temp", "probe", "scald_temp"]), temperatureC: z.number() }),
   z.object({ ...base, type: z.literal("undo"), target: z.enum(UNDO_TARGETS), targetId: z.uuid() }),
 ]);
 const bodySchema = z.object({
